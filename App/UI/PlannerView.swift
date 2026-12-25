@@ -43,8 +43,7 @@ struct PlannerView: View {
                 .padding(.top, 8)
             }
             .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 92) }
-        }
+                    }
         .toolbar(.hidden, for: .navigationBar)
         .sheet(item: $pickerTarget) { box in
             StationPickerSheet(
@@ -62,7 +61,7 @@ struct PlannerView: View {
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
-            .presentationBackground(.ultraThinMaterial)
+            .presentationBackground(Theme.card)
         }
         .onAppear {
             if !app.planFrom.isEmpty && !app.planTo.isEmpty && plan == nil {
@@ -84,7 +83,7 @@ struct PlannerView: View {
                 VStack(spacing: 0) {
                     fieldRow(isFrom: true)
                     Rectangle()
-                        .fill(Color.white.opacity(0.12))
+                        .fill(Theme.card2)
                         .frame(height: 0.7)
                         .padding(.leading, 22)
                     fieldRow(isFrom: false)
@@ -102,11 +101,10 @@ struct PlannerView: View {
                     }
                 } label: {
                     Image(systemName: "arrow.up.arrow.down")
-                        .font(.system(size: 16, weight: .heavy))
+                        .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 42, height: 42)
-                        .background(Circle().fill(.ultraThinMaterial))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.32), lineWidth: 0.7))
+                        .background(Circle().fill(Theme.card2))
                         .rotationEffect(.degrees(swapAngle))
                 }
                 .buttonStyle(PressableStyle())
@@ -145,7 +143,6 @@ struct PlannerView: View {
                 Circle()
                     .fill(isFrom ? Color(hex: "#34d399") : Color(hex: "#ff6b6b"))
                     .frame(width: 10, height: 10)
-                    .shadow(color: (isFrom ? Color(hex: "#34d399") : Color(hex: "#ff6b6b")).opacity(0.8), radius: 5)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(isFrom ? "起点" : "终点")
                         .font(.system(size: 11, weight: .semibold))
@@ -189,8 +186,7 @@ struct PlannerView: View {
                         .foregroundStyle(Color.white.opacity(0.88))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
-                        .background(Capsule().fill(Color.white.opacity(0.09)))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6))
+                        .background(Capsule().fill(Theme.card2))
                     }
                     .buttonStyle(PressableStyle())
                 }
@@ -242,14 +238,14 @@ struct PlanResultView: View {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 8) {
                     Text(p.from)
-                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .font(.system(size: 22, weight: .bold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Image(systemName: "arrow.right")
-                        .font(.system(size: 14, weight: .heavy))
+                        .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(Theme.accent)
                     Text(p.to)
-                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .font(.system(size: 22, weight: .bold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
@@ -314,8 +310,7 @@ struct PlanResultView: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(Capsule().fill(.ultraThinMaterial))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.7))
+                .background(Capsule().fill(Theme.card2))
             }
             .buttonStyle(PressableStyle())
         }
@@ -357,7 +352,7 @@ struct LegCard: View {
                         .foregroundStyle(Theme.textSecondary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Capsule().fill(Color.white.opacity(0.1)))
+                        .background(Capsule().fill(Theme.card2))
                 }
                 Text("\(leg.from) → \(leg.to)")
                     .font(.system(size: 14, weight: .semibold))
@@ -379,7 +374,6 @@ struct LegCard: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(Capsule().fill(e.muted ? Color.white.opacity(0.06) : Color(hex: "#12a36d").opacity(0.18)))
-                .overlay(Capsule().strokeBorder(e.muted ? Color.white.opacity(0.12) : Color(hex: "#34d399").opacity(0.42), lineWidth: 0.6))
                 .padding(.top, 2)
             }
         }
@@ -403,17 +397,12 @@ struct StationPickerSheet: View {
         let d = TransitData.shared
         let items = itemsFor(d)
         ZStack {
-            LinearGradient(
-                colors: [Color(hex: "#0e1730").opacity(0.55), Color(hex: "#060912").opacity(0.72)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            Theme.bg.ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(isFrom ? "选择起点" : "选择终点")
-                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(.white)
                     Text("仅列出已开通站点")
                         .font(.system(size: 12))
@@ -423,10 +412,10 @@ struct StationPickerSheet: View {
                         dismiss()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 12, weight: .heavy))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(width: 32, height: 32)
-                            .background(Circle().fill(Color.white.opacity(0.12)))
+                            .background(Circle().fill(Theme.card2))
                     }
                     .buttonStyle(PressableStyle())
                 }
@@ -451,8 +440,7 @@ struct StationPickerSheet: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 11)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.09)))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6))
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card2))
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 7) {
@@ -497,8 +485,7 @@ struct StationPickerSheet: View {
                                     }
                                     .padding(.horizontal, 13)
                                     .padding(.vertical, 11)
-                                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.07)))
-                                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.11), lineWidth: 0.6))
+                                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card2))
                                 }
                                 .buttonStyle(PressableStyle())
                             }
@@ -537,7 +524,6 @@ struct StationPickerSheet: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
             .background(Capsule().fill(active ? Color.white.opacity(0.20) : Color.white.opacity(0.06)))
-            .overlay(Capsule().strokeBorder(active ? Color.white.opacity(0.45) : Color.white.opacity(0.12), lineWidth: 0.6))
         }
         .buttonStyle(.plain)
     }

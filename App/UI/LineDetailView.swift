@@ -91,8 +91,7 @@ struct LineDetailView: View {
                 .padding(.top, 4)
             }
             .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 92) }
-            .safeAreaInset(edge: .top) {
+                        .safeAreaInset(edge: .top) {
                 GlassNavBar(
                     title: route.name,
                     badge: { LineBadge(text: route.badge, color: route.color, fg: route.fg, size: 24) },
@@ -108,7 +107,7 @@ struct LineDetailView: View {
             })
             .presentationDetents([.height(640), .large])
             .presentationDragIndicator(.visible)
-            .presentationBackground(.ultraThinMaterial)
+            .presentationBackground(Theme.card)
         }
         .overlay(alignment: .bottom) {
             ToastView(text: $toastText)
@@ -147,7 +146,7 @@ struct LineHero: View {
                 LineBadge(text: route.badge, color: route.color, fg: route.fg, size: 62)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(route.name)
-                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(.white)
                     Text("\(term.from) → \(term.to)")
                         .font(.system(size: 14, weight: .medium))
@@ -195,7 +194,7 @@ struct StationRow: View {
         HStack(alignment: .center, spacing: 6) {
             rail
             Text("\(row.index + 1)")
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .font(.system(size: 12, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(Theme.textTertiary)
                 .frame(width: 24, alignment: .leading)
@@ -253,18 +252,18 @@ struct StationRow: View {
         if info.status == "run" {
             if info.waitSec <= 5 {
                 Text("即将到站")
-                    .font(.system(size: 13, weight: .heavy))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Theme.amber)
             } else {
                 Text(Fmt.rowWait(info.waitSec))
-                    .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 14.5, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(Theme.eta)
                     .contentTransition(.numericText(countsDown: true))
             }
         } else if info.status == "before" {
             Text(Fmt.rowLong(info.waitSec))
-                .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                .font(.system(size: 12.5, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(Theme.textSecondary)
         } else {
@@ -337,13 +336,11 @@ struct ArrivalTrack: View {
                     .fill(active ? Color(hex: "#34d399") : Color.white.opacity(0.3))
                     .frame(width: 9, height: 9)
                     .position(x: w - 6, y: trackY)
-                    .shadow(color: active ? Color(hex: "#34d399").opacity(0.85) : Color.clear, radius: 6)
 
                 TrainIcon(bodyColor: active ? Color(hex: "#dbe7ff") : Color.white.opacity(0.32))
                     .frame(width: 38, height: 22)
                     .position(x: trainX, y: trackY - 2)
                     .animation(.spring(response: 0.9, dampingFraction: 0.85), value: p)
-                    .shadow(color: (near && active) ? Theme.amber.opacity(0.9) : Color(hex: "#7aa2ff").opacity(0.65), radius: near ? 12 : 7)
             }
         }
     }

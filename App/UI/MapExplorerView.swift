@@ -161,13 +161,12 @@ struct MapExplorerView: View {
                 Annotation(pin.name, coordinate: pin.coordinate, anchor: .bottom) {
                     VStack(spacing: 2) {
                         Text(pin.name)
-                            .font(.system(size: 10, weight: .heavy))
+                            .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
                             .background(Capsule().fill(Color(hex: pin.colorHex).opacity(0.94)))
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.55), lineWidth: 0.6))
                         Circle().fill(Color.white).frame(width: 6, height: 6)
                     }
                 }
@@ -184,30 +183,19 @@ struct MapExplorerView: View {
 
     private var headerBar: some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("APPLE MAP · 站点探索")
-                    .font(.system(size: 10.5, weight: .heavy))
-                    .tracking(1.6)
-                    .foregroundStyle(Theme.accent)
-                Text("地图")
-                    .font(.system(size: 26, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-            }
+            Text("地图")
+                .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(.white)
             Spacer()
             if let r = TransitData.shared.routeById[selectedRouteId] {
-                LineBadge(text: r.badge, color: r.color, fg: r.fg, size: 32)
+                LineBadge(text: r.badge, color: r.color, fg: r.fg, size: 30)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.black.opacity(0.22)))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.7)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Theme.card.opacity(0.94))
         )
     }
 
@@ -226,8 +214,7 @@ struct MapExplorerView: View {
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
-                        .background(Capsule().fill(selectedRouteId == r.id ? Color.white.opacity(0.26) : Color.black.opacity(0.38)))
-                        .overlay(Capsule().strokeBorder(selectedRouteId == r.id ? Color.white.opacity(0.6) : Color.white.opacity(0.15), lineWidth: 0.7))
+                        .background(Capsule().fill(selectedRouteId == r.id ? Theme.accent : Theme.card.opacity(0.94)))
                     }
                     .buttonStyle(.plain)
                 }
@@ -264,13 +251,13 @@ struct MapExplorerView: View {
                                 .lineLimit(1)
                             Spacer(minLength: 4)
                             Text(distanceText(n.distance))
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .font(.system(size: 12, weight: .bold))
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.eta)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.07)))
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.card2))
                     }
                 }
             }
@@ -280,32 +267,28 @@ struct MapExplorerView: View {
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "location.fill")
-                        .font(.system(size: 13, weight: .bold))
-                    Text(nearbyLoading ? "正在通过 Apple 地图查找附近站点…" : "定位我附近的地铁站")
-                        .font(.system(size: 13.5, weight: .bold))
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(nearbyLoading ? "正在查找附近站点…" : "定位我附近的地铁站")
+                        .font(.system(size: 14, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Theme.textTertiary)
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 13)
+                .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(hex: "#4f7dff").opacity(0.35)))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(hex: "#7aa2ff").opacity(0.5), lineWidth: 0.7))
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.accent))
             }
             .buttonStyle(PressableStyle())
 
-            Text("站点坐标、折线与附近地铁站由 Apple 地图（MapKit）实时检索；到站倒计时使用内置离线时刻表。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(Theme.textSecondary)
+            Text("站点坐标、折线与附近地铁站由 Apple 地图检索；到站倒计时使用内置时刻表。")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
-        .glassCard(corner: 26, radius: 18)
-        .padding(.bottom, 94)
+        .glassCard()
+        .padding(.bottom, 8)
     }
 
     private func distanceText(_ d: CLLocationDistance) -> String {

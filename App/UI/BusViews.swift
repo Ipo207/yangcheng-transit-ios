@@ -34,8 +34,7 @@ struct BusListView: View {
                 .padding(.top, 8)
             }
             .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 92) }
-        }
+                    }
         .toolbar(.hidden, for: .navigationBar)
     }
 }
@@ -69,7 +68,7 @@ struct BusRouteCard: View {
                 Pill(text: line.dirs.count > 1 ? "双向" : "环线")
                 if let d = d {
                     Text("\(d.first)–\(d.last)")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .font(.system(size: 12, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -148,8 +147,7 @@ struct BusDetailView: View {
                 .padding(.top, 4)
             }
             .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 92) }
-            .safeAreaInset(edge: .top) {
+                        .safeAreaInset(edge: .top) {
                 GlassNavBar(
                     title: line.name,
                     badge: { LineBadge(text: line.id, color: "#12a36d", fg: "#ffffff", size: 24) },
@@ -163,8 +161,7 @@ struct BusDetailView: View {
                                 .foregroundStyle(isFav ? Color(hex: "#ffd166") : Color.white)
                                 .symbolEffect(.bounce, value: feedback)
                                 .frame(width: 38, height: 38)
-                                .background(Circle().fill(.ultraThinMaterial))
-                                .overlay(Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 0.7))
+                                .background(Circle().fill(Theme.card2))
                         }
                         .buttonStyle(PressableStyle())
                     },
@@ -182,7 +179,7 @@ struct BusDetailView: View {
                 LineBadge(text: line.id, color: "#12a36d", fg: "#ffffff", size: 62)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(line.name)
-                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(.white)
                     Text(loop ? "环线 · \(dir.from)" : "\(dir.from) → \(dir.to)")
                         .font(.system(size: 13.5, weight: .medium))
@@ -255,7 +252,7 @@ struct BusTrackView: View {
             let y = h * 0.62
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.white.opacity(0.10))
+                    .fill(Theme.card2)
                     .frame(height: 4)
                     .offset(y: y)
                 Capsule()
@@ -274,7 +271,6 @@ struct BusTrackView: View {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.6)
                     )
-                    .shadow(color: Color(hex: "#12a36d").opacity(active ? 0.7 : 0.0), radius: 8)
                     .offset(x: glide ? w - 44 : 0, y: y - 21)
                     .animation(
                         active && !reduceMotion
@@ -320,7 +316,7 @@ struct BusStopRow: View {
             .frame(width: 14)
 
             Text("\(index + 1)")
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .font(.system(size: 12, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(Theme.textTertiary)
                 .frame(width: 24, alignment: .leading)

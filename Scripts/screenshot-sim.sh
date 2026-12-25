@@ -93,7 +93,7 @@ shoot() {
   xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
   sleep 1
   xcrun simctl launch "$UDID" "$BUNDLE_ID" "$@" >/dev/null
-  sleep 5
+  sleep 6
   xcrun simctl io "$UDID" screenshot "${OUT_DIR}/${name}.png"
   echo "shot: ${name}.png"
 }
@@ -111,11 +111,12 @@ shoot 04-station -line 5 -station "淘金"
 shoot 08-hours -hours 1
 
 ls -lh "$OUT_DIR"
-python3 - <<'PY'
-import glob
-from pathlib import Path
-for p in sorted(glob.glob("screenshots/*.png")):
-    b = Path(p).read_bytes()
-    w = int.from_bytes(b[16:20], "big"); h = int.from_bytes(b[20:24], "big")
-    print(p, len(b), f"{w}x{h}")
-PY
+
+# 压成 JPEG（长边 1400，质量 82），减小产物体积
+for f in "$OUT_DIR"/*.png; do
+  [ -f "$f" ] || continue
+  sips -Z 1400 -s format jpeg -s formatOptions 82 "$f" --out "${f%.png}.jpg" >/dev/null
+  rm -f "$f"
+done
+
+ls -lh "$OUT_DIR"

@@ -7,7 +7,7 @@
 ## 下载 IPA
 
 - Releases：<https://github.com/Ipo207/yangcheng-transit-ios/releases/latest>
-- 产物：`YangchengTransit-1.0.0-unsigned.ipa`（**未签名**）
+- 产物：`YangchengTransit-1.1.0-unsigned.ipa`（**未签名**）
 - 安装（自签）：Windows / Mac 用 **Sideloadly / AltStore / 爱思助手** 等，用你自己的 Apple ID 签名安装（免费账号 7 天需重签，付费开发者 1 年）；越狱 / TrollStore 设备可直接安装。
 
 ## 功能
@@ -20,7 +20,9 @@
 | 公交 | 6 条公交线路（38 / 66 / 124 / 244 / 479 / 424）首末班、发车间隔、站点列表、下一班等待时间 |
 | 地图 | **Apple 地图（MapKit）**：按线路检索站点坐标、彩色线路折线 + 自绘玻璃站名气泡；**CoreLocation** 定位后 `MKLocalSearch` 查附近地铁站并按距离排序 |
 
-动画与手感：深色流动极光背景（5 个模糊光球持续往复）、液态玻璃卡片（ultraThinMaterial + 渐变描边 + 高光）、悬浮玻璃五标签栏（matchedGeometryEffect 滑块）、玻璃分段控件、流光主按钮、站点呼吸灯、站点右侧数字滚动倒计时（`.contentTransition(.numericText(countsDown:))`）、弹簧按压（PressableStyle）、SF Symbols `.symbolEffect`、`.sensoryFeedback` 触感反馈。
+界面风格：iOS 原生简约风——纯黑背景 + 系统分组卡片（#1C1C1E，连续圆角，无描边无阴影）、原生系统标签栏（SwiftUI `TabView`）、系统蓝强调色、系统风格分段控件。保留的细节动效：站点右侧 ETA 数字滚动（`.contentTransition(.numericText(countsDown:))`）、SF Symbols `.symbolEffect`、`.sensoryFeedback` 触感反馈。大号到站倒计时使用苹果官方倒计时文本 `Text(timerInterval:countsDown:showsHours:)`（与锁屏计时器同一套系统实现，由系统时钟驱动逐秒跳动）。
+
+> v1.1.0 改版：去掉流动极光背景、液态玻璃描边卡片、流光按钮与自定义悬浮底栏，改为 Apple 原生简约界面。
 
 ## 苹果官方 API 使用点
 

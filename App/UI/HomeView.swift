@@ -41,12 +41,11 @@ struct HomeView: View {
                             Image(systemName: "info.circle")
                             Text("数据说明 · \(stats.lines) 线 \(stats.routes) 路径 \(stats.stations) 站")
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Theme.textSecondary)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                        .background(Capsule().fill(.ultraThinMaterial))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.7))
+                        .padding(.vertical, 12)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
                     }
                     .buttonStyle(PressableStyle())
                     .padding(.top, 2)
@@ -55,70 +54,45 @@ struct HomeView: View {
                 .padding(.top, 8)
             }
             .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 92) }
-        }
+                    }
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showAbout) {
             AboutSheet()
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
-                .presentationBackground(.ultraThinMaterial)
+                .presentationBackground(Theme.card)
         }
     }
 }
 
-// MARK: - 顶部：日期 + 大标题 + 玻璃时钟
+// MARK: - 顶部：日期 + 大标题 + 简洁时钟
 
 struct HeroHeader: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let now = context.date
             let dp = daypartInfo(now)
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(dayLabel(now))
-                            .font(.system(size: 12.5, weight: .bold))
-                            .tracking(0.8)
-                            .foregroundStyle(Theme.textSecondary)
-                        Text("羊城出行")
-                            .font(.system(size: 37, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
-                    }
-                    Spacer(minLength: 6)
-                    ClockPill(date: now)
+            let c = Calendar.current.dateComponents([.hour, .minute], from: now)
+            let hm = Fmt.pad2(c.hour ?? 0) + ":" + Fmt.pad2(c.minute ?? 0)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("羊城出行")
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(.white)
+                    Spacer(minLength: 8)
+                    Text(hm)
+                        .font(.system(size: 17, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.textSecondary)
                 }
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     LiveDot(kind: dp.cls)
-                    Text(dp.text + " · 广州地铁公交离线助手")
-                        .font(.system(size: 13, weight: .medium))
+                    Text("\(dayLabel(now)) · \(dp.text)")
+                        .font(.system(size: 13))
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
         }
-    }
-}
-
-struct ClockPill: View {
-    let date: Date
-
-    var body: some View {
-        let c = Calendar.current.dateComponents([.hour, .minute, .second], from: date)
-        let hm = Fmt.pad2(c.hour ?? 0) + ":" + Fmt.pad2(c.minute ?? 0)
-        let ss = ":" + Fmt.pad2(c.second ?? 0)
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(hm)
-                .font(.system(size: 23, weight: .bold, design: .rounded))
-                .monospacedDigit()
-            Text(ss)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(Theme.textSecondary)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 15)
-        .padding(.vertical, 9)
-        .glassCard(corner: 22, radius: 10)
     }
 }
 
@@ -157,36 +131,21 @@ struct OpenBanner: View {
                 .minimumScaleFactor(0.75)
                 Spacer(minLength: 2)
                 if info.open {
-                    HStack(spacing: 4) {
-                        Image(systemName: "checkmark.seal.fill")
-                        Text("通车")
-                    }
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color(hex: "#34d399"))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(Color(hex: "#34d399").opacity(0.16)))
-                    .overlay(Capsule().strokeBorder(Color(hex: "#34d399").opacity(0.45), lineWidth: 0.6))
+                    Text("已开通")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Theme.green)
                 } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text("还有").font(.system(size: 11, weight: .semibold))
-                        Text("\(info.days)")
-                            .font(.system(size: 21, weight: .heavy, design: .rounded))
-                            .monospacedDigit()
-                        Text("天").font(.system(size: 11, weight: .semibold))
-                    }
-                    .foregroundStyle(Color(hex: "#ffc266"))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color(hex: "#ffb648").opacity(0.16)))
-                    .overlay(Capsule().strokeBorder(Color(hex: "#ffb648").opacity(0.45), lineWidth: 0.6))
+                    Text("还有 \(info.days) 天")
+                        .font(.system(size: 13, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.amber)
                 }
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.textTertiary)
             }
             .padding(14)
-            .glassCard(corner: 24, tint: Color(hex: r?.color ?? "#ffb648"), radius: 14)
+            .glassCard()
         }
         .buttonStyle(PressableStyle())
     }
@@ -266,24 +225,13 @@ struct QuickCard: View {
 
     private var iconBox: some View {
         Image(systemName: icon)
-            .font(.system(size: 19, weight: .bold))
+            .font(.system(size: 18, weight: .semibold))
             .foregroundStyle(.white)
-            .frame(width: 44, height: 44)
+            .frame(width: 40, height: 40)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(hex: colorHex), Color(hex: colorHex).opacity(0.62)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(hex: colorHex))
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.7)
-            )
-            .shadow(color: Color(hex: colorHex).opacity(0.55), radius: 10, x: 0, y: 5)
     }
 
     private var titleText: some View {
@@ -344,9 +292,8 @@ struct FavPanel: View {
                                     .foregroundStyle(.white)
                             }
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .background(Capsule().fill(Color.white.opacity(0.10)))
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.20), lineWidth: 0.6))
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(Theme.card2))
                         }
                         .buttonStyle(PressableStyle())
                     }
@@ -356,7 +303,7 @@ struct FavPanel: View {
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(corner: 24, radius: 12)
+        .glassCard()
     }
 }
 
@@ -386,9 +333,8 @@ struct RecentPanel: View {
                             }
                             .foregroundStyle(.white)
                             .padding(.horizontal, 11)
-                            .padding(.vertical, 8)
-                            .background(Capsule().fill(Color.white.opacity(0.10)))
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.20), lineWidth: 0.6))
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(Theme.card2))
                         }
                         .buttonStyle(PressableStyle())
                     }
@@ -398,7 +344,7 @@ struct RecentPanel: View {
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(corner: 24, radius: 12)
+        .glassCard()
     }
 }
 
@@ -411,8 +357,8 @@ struct AboutSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("数据说明").font(.system(size: 26, weight: .heavy, design: .rounded)).foregroundStyle(.white)
-                    Text("羊城出行 · iOS 原生版 v1.0.0（SwiftUI + MapKit + ActivityKit）")
+                    Text("数据说明").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
+                    Text("羊城出行 · iOS 原生版 v1.1.0（SwiftUI + MapKit + ActivityKit）")
                         .font(.system(size: 12.5))
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -421,7 +367,7 @@ struct AboutSheet: View {
                 AboutRow(label: "到站时间", value: "根据首末班车、行车间隔与站间运行时间离线推算，不是列车实时位置；换乘步行与候车时间以现场为准。")
                 AboutRow(label: "预留站点", value: "12 号线中段（景泰—东湖）与 13 号线二期西段（鸦岗—天河公园）已预留，12 月 30 日开通当日自动启用，换乘关系与首末班倒计时同步生效。")
                 AboutRow(label: "苹果官方 API", value: "SwiftUI 界面与动效 · MapKit（Apple 地图站点检索、折线与附近地铁站）· CoreLocation（定位）· ActivityKit（灵动岛 / 锁屏实时倒计时）· UIKit 触感反馈")
-                AboutRow(label: "关于本版", value: "为 iPhone 重新设计的原生版本：液态玻璃卡片、流动极光背景、弹簧动效、站点实时到站倒计时、灵动岛倒计时、Apple 地图站点探索。")
+                AboutRow(label: "关于本版", value: "iOS 原生版：SwiftUI 原生界面、系统卡片与原生标签栏；到站倒计时使用苹果 Text(timerInterval:) 系统计时器；灵动岛 / 锁屏实时活动；Apple 地图站点探索。")
                 AboutRow(label: "开源地址", value: "GitHub · Ipo207/yangcheng-transit-ios")
             }
             .padding(20)
@@ -447,7 +393,6 @@ struct AboutRow: View {
             Spacer(minLength: 0)
         }
         .padding(13)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.07)))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 0.6))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
     }
 }

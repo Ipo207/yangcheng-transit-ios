@@ -14,30 +14,25 @@ struct RootView: View {
     @StateObject private var favs = FavoritesStore.shared
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            AuroraBackground()
-            Group {
-                switch app.tab {
-                case .home:
-                    HomeTab(app: app, favs: favs)
-                case .metro:
-                    MetroTab(app: app, favs: favs)
-                case .plan:
-                    PlanTab(app: app, favs: favs)
-                case .bus:
-                    BusTab(app: app, favs: favs)
-                case .map:
-                    MapTab(app: app)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            GlassTabBar(selection: $app.tab)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 4)
+        TabView(selection: $app.tab) {
+            HomeTab(app: app, favs: favs)
+                .tabItem { Label(Tab.home.title, systemImage: "house.fill") }
+                .tag(Tab.home)
+            MetroTab(app: app, favs: favs)
+                .tabItem { Label(Tab.metro.title, systemImage: "tram.fill") }
+                .tag(Tab.metro)
+            PlanTab(app: app, favs: favs)
+                .tabItem { Label(Tab.plan.title, systemImage: "arrow.triangle.swap") }
+                .tag(Tab.plan)
+            BusTab(app: app, favs: favs)
+                .tabItem { Label(Tab.bus.title, systemImage: "bus.fill") }
+                .tag(Tab.bus)
+            MapTab(app: app)
+                .tabItem { Label(Tab.map.title, systemImage: "map.fill") }
+                .tag(Tab.map)
         }
-        .preferredColorScheme(.dark)
         .tint(Theme.accent)
+        .preferredColorScheme(.dark)
         .onAppear { applyLaunchArguments() }
     }
 
@@ -75,67 +70,6 @@ struct RootView: View {
             app.openHours()
         }
         #endif
-    }
-}
-
-// MARK: - 悬浮液态玻璃标签栏
-
-struct GlassTabBar: View {
-    @Binding var selection: Tab
-    @Namespace private var ns
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Tab.allCases) { t in
-                Button {
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.74)) {
-                        selection = t
-                    }
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: t.icon)
-                            .font(.system(size: 18, weight: .semibold))
-                            .frame(height: 20)
-                        Text(t.title)
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                    .foregroundStyle(selection == t ? Color.white : Theme.textSecondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background {
-                        if selection == t {
-                            RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                .fill(Color.white.opacity(0.16))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                        .strokeBorder(Color.white.opacity(0.36), lineWidth: 0.6)
-                                )
-                                .matchedGeometryEffect(id: "tabPill", in: ns)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(6)
-        .background {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(Color.black.opacity(0.22)))
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.46), Color.white.opacity(0.08)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.8
-                )
-        )
-        .shadow(color: Color.black.opacity(0.45), radius: 22, x: 0, y: 10)
     }
 }
 

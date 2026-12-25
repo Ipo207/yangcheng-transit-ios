@@ -86,8 +86,7 @@ struct MetroListView: View {
                 .padding(.top, 8)
             }
             .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 92) }
-        }
+                    }
         .toolbar(.hidden, for: .navigationBar)
     }
 
@@ -113,16 +112,8 @@ struct FilterChip: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .background {
-                    if active {
-                        Capsule()
-                            .fill(.ultraThinMaterial)
-                            .overlay(Capsule().fill(Color.white.opacity(0.18)))
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.7))
-                    } else {
-                        Capsule()
-                            .fill(Color.white.opacity(0.06))
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.6))
-                    }
+                    Capsule()
+                        .fill(active ? Theme.fill : Theme.card2)
                 }
         }
         .buttonStyle(PressableStyle())
@@ -154,7 +145,7 @@ struct RouteCard: View {
                     Pill(text: "预留 \(summary.reserved) 站", style: .soon)
                 }
                 Text("\(summary.openCount)/\(summary.total) 站")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .font(.system(size: 12, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(Theme.textSecondary)
             }

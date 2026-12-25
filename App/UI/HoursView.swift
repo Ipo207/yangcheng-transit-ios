@@ -72,8 +72,7 @@ struct HoursView: View {
                 .padding(.top, 4)
             }
             .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 92) }
-            .safeAreaInset(edge: .top) {
+                        .safeAreaInset(edge: .top) {
                 GlassNavBar(title: "首末班总表", onBack: { dismiss() })
             }
         }
@@ -100,7 +99,7 @@ struct HourCard: View {
                     .foregroundStyle(Theme.textSecondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Capsule().fill(Color.white.opacity(0.10)))
+                    .background(Capsule().fill(Theme.card2))
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.textTertiary)
@@ -132,12 +131,12 @@ struct HourCard: View {
                 .minimumScaleFactor(0.75)
             Spacer(minLength: 0)
             Text(value)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .font(.system(size: 15, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(.white)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.white.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Theme.card2))
     }
 }

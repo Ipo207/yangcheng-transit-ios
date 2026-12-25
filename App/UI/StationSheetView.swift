@@ -46,23 +46,17 @@ struct StationSheetView: View {
         )
 
         return ZStack {
-            LinearGradient(
-                colors: [Color(hex: "#0e1730").opacity(0.55), Color(hex: "#060912").opacity(0.72)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            Theme.bg.ignoresSafeArea()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text("\(route.name) · 第 \(index + 1) 站")
-                                .font(.system(size: 12, weight: .bold))
-                                .tracking(1.0)
+                                .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(Theme.textSecondary)
                             Text(row.name)
-                                .font(.system(size: 33, weight: .heavy, design: .rounded))
+                                .font(.system(size: 28, weight: .bold))
                                 .foregroundStyle(.white)
                         }
                         Spacer(minLength: 8)
@@ -80,14 +74,13 @@ struct StationSheetView: View {
                             feedback += 1
                         } label: {
                             Image(systemName: isFav ? "star.fill" : "star")
-                                .font(.system(size: 19, weight: .semibold))
-                                .foregroundStyle(isFav ? Color(hex: "#ffd166") : Color.white)
+                                .font(.system(size: 18, weight: .medium))
+                                .foregroundStyle(isFav ? Theme.amber : Theme.accent)
                                 .symbolEffect(.bounce, value: feedback)
                                 .frame(width: 44, height: 44)
-                                .background(Circle().fill(.ultraThinMaterial))
-                                .overlay(Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 0.7))
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(PressableStyle())
+                        .buttonStyle(.plain)
                         .sensoryFeedback(.impact(weight: .medium), trigger: feedback)
                     }
 
@@ -155,18 +148,17 @@ struct ArrivalHeroCard: View {
                         .foregroundStyle(Theme.textSecondary)
                     ForEach(Array(info.clockTimes.enumerated()), id: \.offset) { i, t in
                         Text(t)
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .font(.system(size: 13, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(i == 0 ? Theme.eta : Color.white.opacity(0.86))
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
                             .background(Capsule().fill(i == 0 ? Color(hex: "#12a36d").opacity(0.26) : Color.white.opacity(0.08)))
-                            .overlay(Capsule().strokeBorder(i == 0 ? Color(hex: "#34d399").opacity(0.5) : Color.white.opacity(0.14), lineWidth: 0.6))
                     }
                 }
             } else if !info.clockText.isEmpty {
                 Text(info.clockText)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.textSecondary)
             }
 
@@ -200,59 +192,42 @@ struct BigCountdownView: View {
     var body: some View {
         Group {
             if info.status == "before" {
-                Text(Fmt.longApp(info.waitSec))
-                    .font(.system(size: 36, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .contentTransition(.numericText(countsDown: true))
-                    .animation(.snappy(duration: 0.25), value: info.waitSec)
+                // 距首班车：使用苹果原生倒计时文本 Text(timerInterval:countsDown:)
+                CountdownTimerText(seconds: info.waitSec, size: 52, weight: .semibold, color: .white)
             } else if info.status == "closed" {
                 Text(info.waitBig.isEmpty ? "已收车" : info.waitBig)
-                    .font(.system(size: 30, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.86))
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(Theme.textSecondary)
             } else if info.waitSec <= 5 {
                 Text("即将到站")
-                    .font(.system(size: 42, weight: .heavy, design: .rounded))
+                    .font(.system(size: 40, weight: .bold))
                     .foregroundStyle(Theme.amber)
             } else {
-                runView
+                CountdownTimerText(seconds: info.waitSec, size: 64, weight: .semibold, color: .white)
             }
         }
     }
+}
 
-    private var runView: some View {
-        let total = Int(info.waitSec.rounded())
-        let m = total / 60
-        let r = total % 60
-        return HStack(alignment: .firstTextBaseline, spacing: 4) {
-            if m > 0 {
-                Text("\(m)")
-                    .font(.system(size: 62, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText(countsDown: true))
-                Text("分")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.trailing, 4)
-                Text(Fmt.pad2(r))
-                    .font(.system(size: 62, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText(countsDown: true))
-                Text("秒")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Theme.textSecondary)
-            } else {
-                Text("\(r)")
-                    .font(.system(size: 62, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText(countsDown: true))
-                Text("秒")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Theme.textSecondary)
-            }
-        }
-        .foregroundStyle(.white)
-        .animation(.snappy(duration: 0.25), value: total)
+/// 苹果官方 API 倒计时：SwiftUI Text(timerInterval:countsDown:showsHours:)
+/// 由系统时钟驱动逐秒刷新，不依赖视图手动刷新，样式与锁屏计时器一致
+struct CountdownTimerText: View {
+    let seconds: Double
+    var size: CGFloat = 60
+    var weight: Font.Weight = .semibold
+    var color: Color = .white
+
+    var body: some View {
+        let start = Date()
+        let end = start.addingTimeInterval(max(1, seconds))
+        Text(timerInterval: start...end, countsDown: true, showsHours: false)
+            .font(.system(size: size, weight: weight))
+            .monospacedDigit()
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .contentTransition(.numericText(countsDown: true))
+            .animation(.snappy(duration: 0.25), value: Int(seconds.rounded()))
     }
 }
 
