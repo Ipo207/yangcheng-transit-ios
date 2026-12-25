@@ -1,0 +1,569 @@
+import SwiftUI
+
+struct PlannerView: View {
+    @ObservedObject var app: AppState
+    @ObservedObject var favs: FavoritesStore
+    @State private var plan: TripPlan? = nil
+    @State private var useAlt: Bool = false
+    @State private var errText: String = ""
+    @State private var pickerTarget: PickerBox? = nil
+    @State private var swapAngle: Double = 0
+    @State private var feedback: Int = 0
+
+    struct PickerBox: Identifiable {
+        let isFrom: Bool
+        var id: String { isFrom ? "from" : "to" }
+    }
+
+    var body: some View {
+        ZStack {
+            AuroraBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    PageHeader(
+                        kicker: "TRIP PLANNER",
+                        title: "换乘查询",
+                        sub: "纯地铁离线规划 · 同名站按站内换乘计算"
+                    )
+
+                    if let current = plan {
+                        PlanResultView(plan: current, useAlt: $useAlt) {
+                            withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) {
+                                plan = nil
+                                useAlt = false
+                            }
+                        }
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    } else {
+                        formCard
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+            }
+            .scrollIndicators(.hidden)
+            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 92) }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(item: $pickerTarget) { box in
+            StationPickerSheet(
+                isFrom: box.isFrom,
+                other: box.isFrom ? app.planTo : app.planFrom
+            ) { name in
+                if box.isFrom {
+                    app.planFrom = name
+                } else {
+                    app.planTo = name
+                }
+                if !app.planFrom.isEmpty && !app.planTo.isEmpty {
+                    runPlan(silent: true)
+                }
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(.ultraThinMaterial)
+        }
+        .onAppear {
+            if !app.planFrom.isEmpty && !app.planTo.isEmpty && plan == nil {
+                runPlan(silent: true)
+            }
+        }
+        .onChange(of: app.planNonce) { _, _ in
+            plan = nil
+            useAlt = false
+            runPlan(silent: true)
+        }
+    }
+
+    // MARK: - 输入表单
+
+    private var formCard: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                VStack(spacing: 0) {
+                    fieldRow(isFrom: true)
+                    Rectangle()
+                        .fill(Color.white.opacity(0.12))
+                        .frame(height: 0.7)
+                        .padding(.leading, 22)
+                    fieldRow(isFrom: false)
+                }
+                Button {
+                    let tmp = app.planFrom
+                    app.planFrom = app.planTo
+                    app.planTo = tmp
+                    withAnimation(.spring(response: 0.5, dampingFraction: 0.62)) {
+                        swapAngle += 180
+                    }
+                    feedback += 1
+                    if !app.planFrom.isEmpty && !app.planTo.isEmpty {
+                        runPlan(silent: true)
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .frame(width: 42, height: 42)
+                        .background(Circle().fill(.ultraThinMaterial))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.32), lineWidth: 0.7))
+                        .rotationEffect(.degrees(swapAngle))
+                }
+                .buttonStyle(PressableStyle())
+                .sensoryFeedback(.impact(weight: .light), trigger: feedback)
+            }
+
+            if !favs.recents.isEmpty {
+                recentsRow
+            }
+
+            PrimaryButton(title: "规划路线", icon: "arrow.right") {
+                runPlan(silent: false)
+            }
+            .padding(.top, 12)
+
+            if !errText.isEmpty {
+                Text(errText)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Color(hex: "#ff8a8a"))
+                    .padding(.top, 9)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(16)
+        .glassCard(corner: 28, radius: 16)
+    }
+
+    private func fieldRow(isFrom: Bool) -> some View {
+        let name = isFrom ? app.planFrom : app.planTo
+        let meta = TransitData.shared.stationMeta(name)
+        return Button {
+            feedback += 1
+            pickerTarget = PickerBox(isFrom: isFrom)
+        } label: {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(isFrom ? Color(hex: "#34d399") : Color(hex: "#ff6b6b"))
+                    .frame(width: 10, height: 10)
+                    .shadow(color: (isFrom ? Color(hex: "#34d399") : Color(hex: "#ff6b6b")).opacity(0.8), radius: 5)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(isFrom ? "起点" : "终点")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.textTertiary)
+                    Text(name.isEmpty ? (isFrom ? "点击选择起点" : "点击选择终点") : name)
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(name.isEmpty ? Theme.textTertiary : Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                Spacer(minLength: 4)
+                if let m = meta, let first = m.lines.first {
+                    LineBadge(text: first.badge, color: first.color, fg: first.fg, size: 28)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var recentsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(favs.recents) { r in
+                    Button {
+                        app.planFrom = r.from
+                        app.planTo = r.to
+                        feedback += 1
+                        runPlan(silent: true)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "clock")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("\(r.from) → \(r.to)")
+                                .font(.system(size: 12.5, weight: .semibold))
+                        }
+                        .foregroundStyle(Color.white.opacity(0.88))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(Capsule().fill(Color.white.opacity(0.09)))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6))
+                    }
+                    .buttonStyle(PressableStyle())
+                }
+            }
+            .padding(.vertical, 10)
+        }
+    }
+
+    private func runPlan(silent: Bool) {
+        errText = ""
+        let from = app.planFrom
+        let to = app.planTo
+        if from.isEmpty || to.isEmpty {
+            errText = "请先选择起点和终点"
+            return
+        }
+        let res = TransitData.shared.planTrip(from: from, to: to)
+        if !res.ok {
+            errText = res.msg ?? "无法规划"
+            withAnimation(.snappy(duration: 0.25)) { plan = nil }
+            return
+        }
+        favs.pushRecent(from: from, to: to)
+        feedback += 1
+        withAnimation(.spring(response: 0.46, dampingFraction: 0.84)) {
+            plan = res
+            useAlt = false
+        }
+    }
+}
+
+// MARK: - 规划结果
+
+struct PlanResultView: View {
+    let plan: TripPlan
+    @Binding var useAlt: Bool
+    let onEdit: () -> Void
+
+    private var current: TripPlan {
+        if useAlt, let alt = plan.alt { return alt }
+        return plan
+    }
+
+    var body: some View {
+        let p = current
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 8) {
+                    Text(p.from)
+                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(Theme.accent)
+                    Text(p.to)
+                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .foregroundStyle(.white)
+
+                Text("共 \(p.totalStops) 站 · 换乘 \(p.transfers) 次 · 约 \(p.estimateMinutes) 分钟")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.textSecondary)
+
+                if plan.alt != nil {
+                    GlassSegmented(items: ["少换乘", "少站数"], index: Binding(
+                        get: { useAlt ? 1 : 0 },
+                        set: { v in
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
+                                useAlt = (v == 1)
+                            }
+                        }
+                    ))
+                    .padding(.top, 3)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard(corner: 26, radius: 14)
+
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let now = context.date
+                VStack(spacing: 0) {
+                    ForEach(Array(p.legs.enumerated()), id: \.element.id) { i, leg in
+                        if i > 0 {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(Color.white.opacity(0.4))
+                                    .frame(width: 6, height: 6)
+                                Text("\(p.legs[i - 1].name) 换乘 \(leg.name) · 约 4 分钟")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(Theme.textSecondary)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.vertical, 8)
+                            .padding(.leading, 18)
+                        }
+                        LegCard(
+                            leg: leg,
+                            info: ScheduleEngine.legETA(leg.routeId, from: leg.from, to: leg.to, now: now)
+                        )
+                    }
+                }
+            }
+
+            Text("到站时间为离线推算，换乘步行与候车时间以现场为准")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.textTertiary)
+                .frame(maxWidth: .infinity)
+
+            Button(action: onEdit) {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.left")
+                    Text("修改起点终点")
+                }
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(Capsule().fill(.ultraThinMaterial))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.7))
+            }
+            .buttonStyle(PressableStyle())
+        }
+    }
+}
+
+struct LegCard: View {
+    let leg: PlanLeg
+    let info: ArrInfo?
+
+    private func etaInfo() -> (text: String, live: Bool, muted: Bool) {
+        guard let info = info, info.ok else {
+            return ("暂无时刻数据", false, true)
+        }
+        if info.status == "run" {
+            if info.waitSec <= 5 {
+                return ("列车进站中 · 即将到站", true, false)
+            }
+            return ("下一班 " + Fmt.waitApp(info.waitSec) + "后到站", true, false)
+        }
+        if info.status == "before" {
+            return ("距首班车 " + Fmt.waitApp(info.waitSec), false, true)
+        }
+        return ("今日已收车 · 明早 \(info.firstText) 首班", false, true)
+    }
+
+    var body: some View {
+        let e = etaInfo()
+        HStack(alignment: .top, spacing: 12) {
+            LineBadge(text: leg.badge, color: leg.color, fg: leg.fg, size: 38)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(leg.name)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                    Spacer(minLength: 4)
+                    Text("\(leg.stops) 站")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.white.opacity(0.1)))
+                }
+                Text("\(leg.from) → \(leg.to)")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.9))
+                if !leg.via.isEmpty {
+                    Text("途经 \(leg.via)")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 6) {
+                    LiveDot(kind: e.live ? "" : "off")
+                    Text(e.text)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(e.muted ? Theme.textSecondary : Theme.eta)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(e.muted ? Color.white.opacity(0.06) : Color(hex: "#12a36d").opacity(0.18)))
+                .overlay(Capsule().strokeBorder(e.muted ? Color.white.opacity(0.12) : Color(hex: "#34d399").opacity(0.42), lineWidth: 0.6))
+                .padding(.top, 2)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(corner: 24, tint: Color(hex: leg.color), radius: 12)
+    }
+}
+
+// MARK: - 站点选择抽屉
+
+struct StationPickerSheet: View {
+    let isFrom: Bool
+    let other: String
+    let onPick: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query: String = ""
+    @State private var lineFilter: String = "all"
+
+    var body: some View {
+        let d = TransitData.shared
+        let items = itemsFor(d)
+        ZStack {
+            LinearGradient(
+                colors: [Color(hex: "#0e1730").opacity(0.55), Color(hex: "#060912").opacity(0.72)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(isFrom ? "选择起点" : "选择终点")
+                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("仅列出已开通站点")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.textSecondary)
+                    Spacer()
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .heavy))
+                            .foregroundStyle(.white)
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(Color.white.opacity(0.12)))
+                    }
+                    .buttonStyle(PressableStyle())
+                }
+
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                    TextField("搜索站点，如 体育西路", text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .foregroundStyle(.white)
+                        .font(.system(size: 15))
+                    if !query.isEmpty {
+                        Button {
+                            query = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(Theme.textTertiary)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 11)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.09)))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6))
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        lineChip("全部", id: "all", d: d)
+                        ForEach(d.metro.routes) { r in
+                            lineChip(chipLabel(r), id: r.id, d: d)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        if items.isEmpty {
+                            Text("没有找到匹配的站点")
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(Theme.textSecondary)
+                                .padding(.top, 40)
+                                .frame(maxWidth: .infinity)
+                        } else {
+                            ForEach(items) { it in
+                                Button {
+                                    onPick(it.name)
+                                    dismiss()
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        if let first = it.lines.first {
+                                            LineBadge(text: first.badge, color: first.color, fg: first.fg, size: 26)
+                                        }
+                                        Text(it.name)
+                                            .font(.system(size: 16, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                        Spacer(minLength: 4)
+                                        HStack(spacing: 4) {
+                                            ForEach(Array(it.lines.dropFirst().prefix(3))) { l in
+                                                LineBadge(text: l.badge, color: l.color, fg: l.fg, size: 18)
+                                            }
+                                        }
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundStyle(Theme.textTertiary)
+                                    }
+                                    .padding(.horizontal, 13)
+                                    .padding(.vertical, 11)
+                                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.07)))
+                                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.11), lineWidth: 0.6))
+                                }
+                                .buttonStyle(PressableStyle())
+                            }
+                        }
+                    }
+                    .padding(.bottom, 20)
+                }
+                .scrollIndicators(.hidden)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+        }
+    }
+
+    private func chipLabel(_ r: MetroRoute) -> String {
+        if r.id == "3z" { return "3支" }
+        if r.id == "14z" { return "14支" }
+        return r.badge
+    }
+
+    private func lineChip(_ title: String, id: String, d: TransitData) -> some View {
+        let active = lineFilter == id
+        let route = d.routeById[id]
+        return Button {
+            lineFilter = id
+            query = ""
+        } label: {
+            HStack(spacing: 5) {
+                if let r = route {
+                    Circle().fill(Color(hex: r.color)).frame(width: 8, height: 8)
+                }
+                Text(title)
+                    .font(.system(size: 12.5, weight: active ? .bold : .medium))
+                    .foregroundStyle(active ? Color.white : Theme.textSecondary)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(active ? Color.white.opacity(0.20) : Color.white.opacity(0.06)))
+            .overlay(Capsule().strokeBorder(active ? Color.white.opacity(0.45) : Color.white.opacity(0.12), lineWidth: 0.6))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func itemsFor(_ d: TransitData) -> [StationEntry] {
+        let all = d.stationDirectory
+        var res: [StationEntry]
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if !q.isEmpty {
+            res = all.filter { $0.name.contains(q) }
+        } else if lineFilter == "all" {
+            res = all
+        } else if let r = d.routeById[lineFilter] {
+            var seen = Set<String>()
+            res = []
+            for st in r.stations where d.isOpen(st) {
+                if seen.contains(st.name) { continue }
+                seen.insert(st.name)
+                if let e = all.first(where: { $0.name == st.name }) {
+                    res.append(e)
+                }
+            }
+        } else {
+            res = all
+        }
+        if !other.isEmpty {
+            res = res.filter { $0.name != other }
+        }
+        return res
+    }
+}

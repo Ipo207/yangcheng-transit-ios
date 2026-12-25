@@ -1,0 +1,14 @@
+# build outputs
+build/
+dist/
+build.log
+Payload/
+Support/
+
+# XcodeGen outputs
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+DerivedData/
+
+# macOS
+.DS_Store

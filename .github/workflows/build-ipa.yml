@@ -1,0 +1,44 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen || brew link xcodegen
+
+      - name: Build unsigned IPA
+        run: bash Scripts/build-ipa.sh
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YangchengTransit-unsigned-ipa
+          path: dist/*.ipa
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          IPA=$(ls dist/*.ipa | head -n 1)
+          NOTES="羊城出行 v1.0.0 · iOS 原生版（未签名 IPA）。内置 19 条地铁线 / 21 条运行路径 / 317 站、6 条公交线路；SwiftUI 液态玻璃界面 + 流动极光、站点右侧实时到站倒计时、换乘规划、Apple 地图站点探索（MapKit + CoreLocation）、灵动岛 / 锁屏倒计时（ActivityKit）。安装方式：使用 Sideloadly / AltStore / 爱思助手等工具用自己的 Apple ID 自签安装，或在已越狱 / TrollStore 设备上直接安装。"
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release edit v1.0.0 --title "羊城出行 v1.0.0（iOS 原生 · 未签名 IPA）" --notes "$NOTES"
+          else
+            gh release create v1.0.0 --title "羊城出行 v1.0.0（iOS 原生 · 未签名 IPA）" --notes "$NOTES"
+          fi
+          gh release upload v1.0.0 "$IPA" --clobber
