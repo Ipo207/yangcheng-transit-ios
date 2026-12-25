@@ -42,3 +42,23 @@ jobs:
             gh release create v1.0.0 --title "羊城出行 v1.0.0（iOS 原生 · 未签名 IPA）" --notes "$NOTES"
           fi
           gh release upload v1.0.0 "$IPA" --clobber
+
+  screenshots:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen || brew link xcodegen
+
+      - name: Run app in iOS Simulator and take screenshots
+        run: bash Scripts/screenshot-sim.sh
+
+      - name: Upload screenshots artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-screenshots
+          path: screenshots/*.png
+          if-no-files-found: warn

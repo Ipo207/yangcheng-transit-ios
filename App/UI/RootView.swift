@@ -38,6 +38,43 @@ struct RootView: View {
         }
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
+        .onAppear { applyLaunchArguments() }
+    }
+
+    /// 仅 Debug 构建生效：供 CI 模拟器截图时通过启动参数直达指定页面
+    private func applyLaunchArguments() {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        func value(after key: String) -> String? {
+            guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
+            return args[i + 1]
+        }
+        if let t = value(after: "-tab") {
+            switch t {
+            case "metro": app.tab = .metro
+            case "plan": app.tab = .plan
+            case "bus": app.tab = .bus
+            case "map": app.tab = .map
+            default: app.tab = .home
+            }
+        }
+        if let line = value(after: "-line") {
+            app.openLine(line, station: value(after: "-station"))
+        }
+        if let bus = value(after: "-bus") {
+            app.openBus(bus)
+        }
+        if let p = value(after: "-plan") {
+            let parts = p.components(separatedBy: ">")
+            if parts.count == 2 { app.openPlan(from: parts[0], to: parts[1]) }
+        }
+        if let m = value(after: "-map") {
+            app.openMap(routeId: m == "auto" ? nil : m)
+        }
+        if value(after: "-hours") != nil {
+            app.openHours()
+        }
+        #endif
     }
 }
 
