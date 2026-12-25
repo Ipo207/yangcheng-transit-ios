@@ -27,8 +27,8 @@ xcodebuild -version
 echo "==> generate xcodeproj"
 xcodegen generate
 
-echo "==> pick simulator device"
-UDID=$(python3 - <<'PY'
+echo "==> pick simulator candidates"
+CANDIDATES=$(python3 - <<'PY'
 import json, subprocess
 data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
 devs = []
@@ -53,15 +53,71 @@ def score(entry):
 devs.sort(key=score, reverse=True)
 if not devs:
     raise SystemExit("no iPhone simulator available")
-print(devs[0][2])
+# 输出前 4 个候选，并标注运行时名便于排查
+seen_runtime = set()
+out = []
+for runtime, name, udid in devs:
+    print(f"# candidate: {name} {runtime} {udid}", flush=True)
+    out.append(udid)
+print("---")
+for udid in out[:4]:
+    print(udid)
 PY
 )
+CANDIDATE_INFO=$(printf '%s\n' "$CANDIDATES" | grep '^# ' || true)
+CANDIDATE_IDS=$(printf '%s\n' "$CANDIDATES" | awk 'f{print} /^---$/{f=1}')
+printf '%s\n' "$CANDIDATE_INFO"
+
+device_state() {
+  xcrun simctl list devices | grep -F "$1" | grep -oE '\([A-Za-z]+\)' | tail -n 1 | tr -d '()'
+}
+
+# 启动一台模拟器：先 boot，再打开 Simulator.app 提供图形上下文，轮询等待 Booted + SpringBoard 就绪
+boot_one() {
+  local udid="$1"
+  xcrun simctl shutdown all >/dev/null 2>&1 || true
+  xcrun simctl boot "$udid" >/dev/null 2>&1 || true
+  open -a Simulator --args -CurrentDeviceUDID "$udid" >/dev/null 2>&1 || true
+  local i state
+  for i in $(seq 1 120); do
+    state=$(device_state "$udid" || true)
+    if [ "$state" = "Booted" ]; then break; fi
+    sleep 2
+  done
+  state=$(device_state "$udid" || true)
+  echo "    state after wait: $state"
+  if [ "$state" != "Booted" ]; then
+    return 1
+  fi
+  # 等待 SpringBoard 起来（最多 90 秒）
+  local j
+  for j in $(seq 1 45); do
+    if xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep -q "com.apple.SpringBoard"; then
+      sleep 6
+      return 0
+    fi
+    sleep 2
+  done
+  sleep 6
+  return 0
+}
+
+UDID=""
+for cand in $CANDIDATE_IDS; do
+  echo "==> try boot simulator $cand"
+  if boot_one "$cand"; then
+    UDID="$cand"
+    break
+  fi
+  echo "    boot timeout / failed: $cand"
+done
+if [ -z "$UDID" ]; then
+  echo "==> no simulator could boot in time"
+  exit 1
+fi
 echo "simulator udid: $UDID"
 xcrun simctl list devices | grep -F "$UDID" || true
-
-echo "==> boot simulator"
-xcrun simctl boot "$UDID" 2>/dev/null || true
-xcrun simctl bootstatus "$UDID" -b
+open -a Simulator >/dev/null 2>&1 || true
 
 xcrun simctl status_bar "$UDID" override --time "20:30" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
 
@@ -95,14 +151,22 @@ if [ ! -d "$APP_PATH" ]; then
 fi
 
 echo "==> install"
-xcrun simctl install "$UDID" "$APP_PATH"
+for i in 1 2 3 4 5; do
+  if xcrun simctl install "$UDID" "$APP_PATH"; then break; fi
+  echo "    install retry $i"
+  sleep 10
+done
 sleep 2
 
 shoot() {
   local name="$1"; shift
   xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
   sleep 1
-  xcrun simctl launch "$UDID" "$BUNDLE_ID" "$@" >/dev/null
+  for t in 1 2 3; do
+    if xcrun simctl launch "$UDID" "$BUNDLE_ID" "$@" >/dev/null 2>&1; then break; fi
+    echo "    launch retry $t for $name"
+    sleep 5
+  done
   sleep 8
   xcrun simctl io "$UDID" screenshot "${OUT_DIR}/${name}.png"
   echo "shot: ${name}.png"

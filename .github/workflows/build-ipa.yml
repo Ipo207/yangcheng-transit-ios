@@ -45,6 +45,7 @@ jobs:
 
   screenshots:
     runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
