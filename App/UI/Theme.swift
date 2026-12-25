@@ -24,24 +24,67 @@ struct AuroraBackground: View {
     }
 }
 
-// MARK: - 系统分组卡片（#1C1C1E，连续圆角，无描边无阴影）
+// MARK: - 卡片表面：iOS 26+ 使用苹果官方 Liquid Glass（glassEffect），低版本回退系统分组卡片
 
 struct GlassCardModifier: ViewModifier {
     var corner: CGFloat = 16
     var tint: Color? = nil
     var radius: CGFloat = 16
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: min(corner, 16), style: .continuous)
-        content
-            .background(shape.fill(Theme.card))
-            .clipShape(shape)
+        let shape = RoundedRectangle(cornerRadius: min(max(corner, 12), 22), style: .continuous)
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content.background(shape.fill(Theme.card)).clipShape(shape)
+        }
+        #else
+        content.background(shape.fill(Theme.card)).clipShape(shape)
+        #endif
     }
 }
 
 extension View {
     func glassCard(corner: CGFloat = 16, tint: Color? = nil, radius: CGFloat = 16) -> some View {
         modifier(GlassCardModifier(corner: corner, tint: tint, radius: radius))
+    }
+
+    /// 胶囊形液态玻璃（iOS 26+ 原生 glassEffect，低版本卡片色胶囊）
+    @ViewBuilder
+    func liquidGlassCapsule(interactive: Bool = false) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            if interactive {
+                self.glassEffect(.regular.interactive(), in: Capsule())
+            } else {
+                self.glassEffect(.regular, in: Capsule())
+            }
+        } else {
+            self.background(Capsule().fill(Theme.card2))
+        }
+        #else
+        self.background(Capsule().fill(Theme.card2))
+        #endif
+    }
+
+    /// 圆形液态玻璃按钮（返回键等）
+    @ViewBuilder
+    func liquidGlassCircle(interactive: Bool = true) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            if interactive {
+                self.glassEffect(.regular.interactive(), in: Circle())
+            } else {
+                self.glassEffect(.regular, in: Circle())
+            }
+        } else {
+            self.background(Circle().fill(Theme.card2))
+        }
+        #else
+        self.background(Circle().fill(Theme.card2))
+        #endif
     }
 }
 
@@ -139,43 +182,28 @@ struct MetaChip: View {
     }
 }
 
-// MARK: - 系统风格分段控件
+// MARK: - 系统分段控件（使用原生 UISegmentedControl，iOS 26 自动呈现液态玻璃）
 
 struct GlassSegmented: View {
     let items: [String]
     @Binding var index: Int
-    @Namespace private var ns
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(items.enumerated()), id: \.offset) { i, title in
-                Button {
-                    guard index != i else { return }
-                    withAnimation(.easeOut(duration: 0.18)) { index = i }
-                } label: {
-                    Text(title)
-                        .font(.system(size: 13, weight: index == i ? .semibold : .regular))
-                        .foregroundStyle(index == i ? Color.white : Theme.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background {
-                            if index == i {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color(hex: "#636366"))
-                                    .matchedGeometryEffect(id: "segThumb", in: ns)
-                            }
-                        }
+        Picker("", selection: Binding(
+            get: { index },
+            set: { v in
+                if index != v {
+                    withAnimation(.easeOut(duration: 0.2)) { index = v }
                 }
-                .buttonStyle(.plain)
+            }
+        )) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, title in
+                Text(title).tag(i)
             }
         }
-        .padding(2)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Theme.card2)
-        )
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .sensoryFeedback(.selection, trigger: index)
     }
 }
 
@@ -200,26 +228,44 @@ struct LiveDot: View {
     }
 }
 
-// MARK: - 主按钮（系统蓝实心）
+// MARK: - 主按钮（iOS 26+ 原生 glassProminent 玻璃按钮；低版本系统蓝实心）
 
 struct PrimaryButton: View {
     let title: String
     let icon: String
     let action: () -> Void
 
+    private var label: some View {
+        HStack(spacing: 6) {
+            Text(title).font(.system(size: 16, weight: .semibold))
+            Image(systemName: icon).font(.system(size: 14, weight: .semibold))
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 13)
+    }
+
     var body: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            Button(action: action) { label }
+                .buttonStyle(.glassProminent)
+                .tint(Theme.accent)
+        } else {
+            fallbackButton
+        }
+        #else
+        fallbackButton
+        #endif
+    }
+
+    private var fallbackButton: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Text(title).font(.system(size: 16, weight: .semibold))
-                Image(systemName: icon).font(.system(size: 14, weight: .semibold))
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Theme.accent)
-            )
+            label
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Theme.accent)
+                )
         }
         .buttonStyle(PressableStyle())
     }
@@ -268,10 +314,11 @@ struct GlassNavBar<Badge: View, Right: View>: View {
         HStack(spacing: 6) {
             Button(action: onBack) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.accent)
                     .frame(width: 40, height: 40)
-                    .contentShape(Rectangle())
+                    .contentShape(Circle())
+                    .liquidGlassCircle(interactive: true)
             }
             .buttonStyle(.plain)
             badge

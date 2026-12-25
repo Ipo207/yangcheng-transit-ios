@@ -3,6 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# 优先使用带 iOS 26 SDK 的最新 Xcode（iOS 26.2 模拟器可呈现原生 Liquid Glass 效果）
+if ls -d /Applications/Xcode*.app >/dev/null 2>&1; then
+  XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+  echo "==> select Xcode: $XC"
+  sudo xcode-select -s "$XC/Contents/Developer" || true
+fi
+
 APP_NAME="YangchengTransit"
 BUNDLE_ID="com.ipo207.yangchengtransit"
 OUT_DIR="screenshots"
@@ -34,7 +41,10 @@ for runtime, items in data.get("devices", {}).items():
 def score(entry):
     runtime, name, _ = entry
     s = 0
-    for i, key in enumerate(["iPhone 16 Pro", "iPhone 16", "iPhone 15 Pro", "iPhone 15", "iPhone 17 Pro"]):
+    # 优先 iOS 26 运行时（原生 Liquid Glass）
+    if "26" in runtime:
+        s += 60
+    for i, key in enumerate(["iPhone 17 Pro", "iPhone 17", "iPhone 16 Pro", "iPhone 16", "iPhone 15 Pro", "iPhone 15"]):
         if name == key:
             s += 100 - i
     if "Pro" in name:
@@ -93,7 +103,7 @@ shoot() {
   xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
   sleep 1
   xcrun simctl launch "$UDID" "$BUNDLE_ID" "$@" >/dev/null
-  sleep 6
+  sleep 8
   xcrun simctl io "$UDID" screenshot "${OUT_DIR}/${name}.png"
   echo "shot: ${name}.png"
 }

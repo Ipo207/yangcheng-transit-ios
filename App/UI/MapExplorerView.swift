@@ -60,7 +60,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     }
 }
 
-// MARK: - 站点坐标检索（Apple 地图 MKLocalSearch）
+// MARK: - 站点坐标检索（优先 Apple 地图 MKLocalSearch，失败时回退 OpenStreetMap Nominatim 公开接口）
 
 @MainActor
 final class StationGeocoder: ObservableObject {
@@ -68,20 +68,67 @@ final class StationGeocoder: ObservableObject {
 
     private var cache: [String: CLLocationCoordinate2D] = [:]
     private let guangzhou = CLLocationCoordinate2D(latitude: 23.1291, longitude: 113.2644)
+    private var lastNominatim: Date = .distantPast
 
     private init() {}
+
+    private func inGuangzhou(_ c: CLLocationCoordinate2D) -> Bool {
+        c.latitude >= 22.5 && c.latitude <= 23.6 && c.longitude >= 112.8 && c.longitude <= 113.9
+    }
 
     func coordinate(for name: String) async -> CLLocationCoordinate2D? {
         if let c = cache[name] { return c }
         let req = MKLocalSearch.Request()
         req.naturalLanguageQuery = "\(name)地铁站 广州"
         req.region = MKCoordinateRegion(center: guangzhou, span: MKCoordinateSpan(latitudeDelta: 0.9, longitudeDelta: 0.9))
-        guard let resp = try? await mkLocalSearchAsync(req), let item = resp.mapItems.first else {
-            return nil
+        var hit: CLLocationCoordinate2D? = nil
+        if let resp = try? await mkLocalSearchAsync(req), let item = resp.mapItems.first {
+            let c = item.placemark.coordinate
+            if inGuangzhou(c) { hit = c }
         }
-        let coord = item.placemark.coordinate
-        cache[name] = coord
-        return coord
+        if hit == nil {
+            hit = await nominatim(name)
+        }
+        if let c = hit {
+            cache[name] = c
+            return c
+        }
+        return nil
+    }
+
+    /// OpenStreetMap Nominatim 公开检索（无需 Key，遵守 1 次/秒 限速，仅限广州范围）
+    private func nominatim(_ name: String) async -> CLLocationCoordinate2D? {
+        let wait = 1.05 - Date().timeIntervalSince(lastNominatim)
+        if wait > 0 {
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+        }
+        lastNominatim = Date()
+        var comps = URLComponents(string: "https://nominatim.openstreetmap.org/search")!
+        comps.queryItems = [
+            URLQueryItem(name: "q", value: "\(name)站 广州"),
+            URLQueryItem(name: "format", value: "jsonv2"),
+            URLQueryItem(name: "limit", value: "3"),
+            URLQueryItem(name: "accept-language", value: "zh-CN"),
+            URLQueryItem(name: "viewbox", value: "112.8,23.6,113.9,22.5"),
+            URLQueryItem(name: "bounded", value: "1")
+        ]
+        guard let url = comps.url else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 12
+        req.setValue("YangchengTransit/1.2 (iOS; https://github.com/Ipo207/yangcheng-transit-ios)", forHTTPHeaderField: "User-Agent")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+        struct Item: Decodable {
+            let lat: String
+            let lon: String
+        }
+        guard let items = try? JSONDecoder().decode([Item].self, from: data) else { return nil }
+        for it in items {
+            guard let lat = Double(it.lat), let lon = Double(it.lon) else { continue }
+            let c = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+            if inGuangzhou(c) { return c }
+        }
+        return nil
     }
 }
 
@@ -99,6 +146,7 @@ struct NearbyStation: Identifiable {
     let name: String
     let coordinate: CLLocationCoordinate2D
     let distance: CLLocationDistance
+    var kind: String = "地铁站"
 }
 
 // MARK: - 地图页（Apple 地图 + 定位）
@@ -174,7 +222,7 @@ struct MapExplorerView: View {
 
             ForEach(nearby) { n in
                 Marker(n.name, coordinate: n.coordinate)
-                    .tint(.orange)
+                    .tint(n.kind == "地铁站" ? .orange : .green)
             }
         }
         .mapStyle(.standard(elevation: .flat))
@@ -193,10 +241,7 @@ struct MapExplorerView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Theme.card.opacity(0.94))
-        )
+        .glassCard(corner: 14)
     }
 
     private var lineChips: some View {
@@ -241,23 +286,34 @@ struct MapExplorerView: View {
             if !nearby.isEmpty {
                 VStack(spacing: 6) {
                     ForEach(nearby) { n in
-                        HStack(spacing: 8) {
-                            Image(systemName: "tram.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Theme.amber)
-                            Text(n.name)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                            Spacer(minLength: 4)
-                            Text(distanceText(n.distance))
-                                .font(.system(size: 12, weight: .bold))
-                                .monospacedDigit()
-                                .foregroundStyle(Theme.eta)
+                        Button {
+                            openInAppleMaps(n)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: n.kind == "地铁站" ? "tram.fill" : "bus.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(n.kind == "地铁站" ? Theme.amber : Theme.green)
+                                Text(n.name)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                Text(n.kind == "地铁站" ? "地铁" : "公交")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(Theme.textTertiary)
+                                Spacer(minLength: 4)
+                                Text(distanceText(n.distance))
+                                    .font(.system(size: 12, weight: .bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Theme.eta)
+                                Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(Theme.accent)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.card2))
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.card2))
+                        .buttonStyle(PressableStyle())
                     }
                 }
             }
@@ -268,7 +324,7 @@ struct MapExplorerView: View {
                 HStack(spacing: 7) {
                     Image(systemName: "location.fill")
                         .font(.system(size: 13, weight: .semibold))
-                    Text(nearbyLoading ? "正在查找附近站点…" : "定位我附近的地铁站")
+                    Text(nearbyLoading ? "正在查找附近站点…" : "定位我附近的地铁站 / 公交站")
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -281,7 +337,7 @@ struct MapExplorerView: View {
             }
             .buttonStyle(PressableStyle())
 
-            Text("站点坐标、折线与附近地铁站由 Apple 地图检索；到站倒计时使用内置时刻表。")
+            Text("站点坐标优先用 Apple 地图检索，缺失时回退 OpenStreetMap 公开接口；点按附近站点可在 Apple 地图中步行导航。")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -383,32 +439,58 @@ struct MapExplorerView: View {
 
     private func runNearby(_ l: CLLocation) {
         nearbyLoading = true
-        statusText = "正在通过 Apple 地图查找附近地铁站…"
+        statusText = "正在通过 Apple 地图查找附近地铁站与公交站…"
         Task { @MainActor in
-            let req = MKLocalSearch.Request()
-            req.naturalLanguageQuery = "地铁站"
-            req.region = MKCoordinateRegion(center: l.coordinate, latitudinalMeters: 4000, longitudinalMeters: 4000)
-            if let resp = try? await mkLocalSearchAsync(req) {
-                var list: [NearbyStation] = []
+            let queries: [(String, String)] = [("地铁站", "地铁站"), ("公交站", "公交站")]
+            var list: [NearbyStation] = []
+            var seen = Set<String>()
+            var anyOK = false
+            for (q, kind) in queries {
+                let req = MKLocalSearch.Request()
+                req.naturalLanguageQuery = q
+                req.region = MKCoordinateRegion(center: l.coordinate, latitudinalMeters: 4000, longitudinalMeters: 4000)
+                guard let resp = try? await mkLocalSearchAsync(req) else { continue }
+                anyOK = true
                 for item in resp.mapItems.prefix(12) {
                     let c = item.placemark.coordinate
+                    let nm = item.name ?? q
+                    let key = "\(kind)|\(nm)"
+                    if seen.contains(key) { continue }
+                    seen.insert(key)
                     let d = l.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude))
-                    list.append(NearbyStation(name: item.name ?? "地铁站", coordinate: c, distance: d))
+                    list.append(NearbyStation(name: nm, coordinate: c, distance: d, kind: kind))
                 }
-                list.sort { $0.distance < $1.distance }
-                nearby = Array(list.prefix(4))
-                if nearby.isEmpty {
-                    statusText = "附近暂时没有检索到地铁站"
-                } else {
-                    statusText = "已找到附近 \(nearby.count) 座地铁站"
-                    withAnimation(.easeInOut(duration: 0.6)) {
-                        camera = .region(MKCoordinateRegion(center: l.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.06, longitudeDelta: 0.06)))
-                    }
-                }
+            }
+            list.sort { $0.distance < $1.distance }
+            // 优先展示最近的地铁站，同时至少保留 2 个公交站
+            var picked: [NearbyStation] = []
+            let metros = list.filter { $0.kind == "地铁站" }
+            let buses = list.filter { $0.kind == "公交站" }
+            picked.append(contentsOf: metros.prefix(3))
+            picked.append(contentsOf: buses.prefix(max(2, 5 - picked.count)))
+            picked.sort { $0.distance < $1.distance }
+            nearby = Array(picked.prefix(6))
+            if nearby.isEmpty {
+                statusText = anyOK ? "附近暂时没有检索到地铁站或公交站" : "附近站点检索失败，请检查网络"
             } else {
-                statusText = "附近地铁站检索失败，请检查网络"
+                let mc = nearby.filter { $0.kind == "地铁站" }.count
+                let bc = nearby.count - mc
+                statusText = "已找到附近 \(mc) 座地铁站、\(bc) 个公交站，点按条目可在 Apple 地图中导航"
+                withAnimation(.easeInOut(duration: 0.6)) {
+                    camera = .region(MKCoordinateRegion(center: l.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.06, longitudeDelta: 0.06)))
+                }
             }
             nearbyLoading = false
         }
+    }
+
+    /// 在 Apple 地图 App 中打开步行导航
+    private func openInAppleMaps(_ n: NearbyStation) {
+        let placemark = MKPlacemark(coordinate: n.coordinate)
+        let item = MKMapItem(placemark: placemark)
+        item.name = n.name
+        item.openInMaps(launchOptions: [
+            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking
+        ])
     }
 }

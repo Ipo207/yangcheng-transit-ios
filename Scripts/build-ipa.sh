@@ -3,8 +3,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# 优先使用带 iOS 26 SDK 的最新 Xcode，以便启用原生 Liquid Glass（glassEffect）API 与 iOS 26 模拟器
+if ls -d /Applications/Xcode*.app >/dev/null 2>&1; then
+  XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+  echo "==> select Xcode: $XC"
+  sudo xcode-select -s "$XC/Contents/Developer" || true
+fi
+
 APP_NAME="YangchengTransit"
-VERSION="1.1.0"
+VERSION="1.2.0"
 OUT_DIR="dist"
 IPA_PATH="${OUT_DIR}/${APP_NAME}-${VERSION}-unsigned.ipa"
 

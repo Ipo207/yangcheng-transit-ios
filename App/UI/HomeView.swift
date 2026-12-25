@@ -4,6 +4,7 @@ struct HomeView: View {
     @ObservedObject var app: AppState
     @ObservedObject var favs: FavoritesStore
     @State private var showAbout = false
+    @StateObject private var weather = WeatherService.shared
 
     var body: some View {
         let d = TransitData.shared
@@ -13,6 +14,9 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HeroHeader()
+
+                    NextTrainCard(app: app, favs: favs)
+                    WeatherCard(weather: weather)
 
                     if let i12 = d.lineOpenInfo("12") {
                         OpenBanner(info: i12, routeId: "12", title: "12号线中段", sub: "7 站已预留") {
@@ -358,7 +362,7 @@ struct AboutSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("数据说明").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
-                    Text("羊城出行 · iOS 原生版 v1.1.0（SwiftUI + MapKit + ActivityKit）")
+                    Text("羊城出行 · iOS 原生版 v1.2.0（SwiftUI + MapKit + ActivityKit + WidgetKit）")
                         .font(.system(size: 12.5))
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -366,8 +370,9 @@ struct AboutSheet: View {
                 AboutRow(label: "覆盖范围", value: "\(stats.lines) 条地铁线 · \(stats.routes) 条运行路径 · \(stats.stations) 座已开通车站\n\(d.busData.lines.count) 条公交线路（\(d.busData.updated)）")
                 AboutRow(label: "到站时间", value: "根据首末班车、行车间隔与站间运行时间离线推算，不是列车实时位置；换乘步行与候车时间以现场为准。")
                 AboutRow(label: "预留站点", value: "12 号线中段（景泰—东湖）与 13 号线二期西段（鸦岗—天河公园）已预留，12 月 30 日开通当日自动启用，换乘关系与首末班倒计时同步生效。")
-                AboutRow(label: "苹果官方 API", value: "SwiftUI 界面与动效 · MapKit（Apple 地图站点检索、折线与附近地铁站）· CoreLocation（定位）· ActivityKit（灵动岛 / 锁屏实时倒计时）· UIKit 触感反馈")
-                AboutRow(label: "关于本版", value: "iOS 原生版：SwiftUI 原生界面、系统卡片与原生标签栏；到站倒计时使用苹果 Text(timerInterval:) 系统计时器；灵动岛 / 锁屏实时活动；Apple 地图站点探索。")
+                AboutRow(label: "苹果官方 API", value: "SwiftUI + Liquid Glass（iOS 26 glassEffect 卡片 / 玻璃按钮 / 系统悬浮标签栏）· MapKit（Apple 地图站点检索、折线与步行导航）· CoreLocation（定位）· ActivityKit（灵动岛 / 锁屏倒计时）· WidgetKit（主屏小组件）· Foundation Text(timerInterval:) 系统计时器")
+                AboutRow(label: "公开数据接口", value: "天气：Open-Meteo（免密钥，广州未来 6 小时降雨概率与出行建议）；地图站点坐标兜底：OpenStreetMap Nominatim（Apple 地图检索缺失时补全，仅查询广州范围）")
+                AboutRow(label: "关于本版", value: "v1.2.0：按苹果人机界面指南重做界面，iOS 26 全局原生液态玻璃，低版本自动回退；新增首页下一班倒计时卡片、广州天气卡片、主屏「下一班到站」小组件、附近地铁站 + 公交站检索与 Apple 地图步行导航。")
                 AboutRow(label: "开源地址", value: "GitHub · Ipo207/yangcheng-transit-ios")
             }
             .padding(20)

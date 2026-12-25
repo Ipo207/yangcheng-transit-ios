@@ -6,6 +6,7 @@ import SwiftUI
 struct ArrivalWidgetsBundle: WidgetBundle {
     var body: some Widget {
         ArrivalLiveActivity()
+        NextTrainWidget()
     }
 }
 

@@ -1,55 +1,72 @@
-# 羊城出行 · iOS 原生版（羊城腕行 iPhone / iPad 版）
+# 羊城出行 · iOS 原生版（羊城腕行 iPhone 版）
 
-真正的 iPhone 原生 App（SwiftUI），不是网页套壳：**SwiftUI + MapKit + CoreLocation + ActivityKit（灵动岛 / 锁屏实时活动）+ WidgetKit**，全部使用苹果官方框架与官方 API；由 **GitHub Actions（macOS Runner + Xcode）** 自动编译并发布 **未签名 `.ipa`** 到 Releases。
+真正的 iPhone 原生 App（SwiftUI），不是网页套壳：**SwiftUI + Liquid Glass + MapKit + CoreLocation + ActivityKit（灵动岛 / 锁屏实时活动）+ WidgetKit**，界面按 **苹果人机界面指南（HIG）** 设计；由 **GitHub Actions（macOS Runner + Xcode）** 自动编译并发布 **未签名 `.ipa`** 到 Releases。
 
-> 数据来自「羊城腕行」小米手环快应用 v1.6.1：19 条地铁线 / 21 条运行路径 / 317 站 / 6 条公交线路 + 首末班与全天时刻表，离线内置，到站倒计时由内置时刻表每秒推算；站点坐标、地图折线与附近地铁站由 Apple 地图（MapKit）实时检索（需要网络）。
+> 数据来自「羊城腕行」小米手环快应用 v1.6.1：19 条地铁线 / 21 条运行路径 / 317 站 / 6 条公交线路 + 首末班与全天时刻表，离线内置，到站倒计时由内置时刻表每秒推算；站点坐标、地图折线与附近站点由 Apple 地图（MapKit）实时检索，缺失时回退 OpenStreetMap Nominatim；天气来自 Open-Meteo 公开接口（均需要网络）。
 
 ## 下载 IPA
 
 - Releases：<https://github.com/Ipo207/yangcheng-transit-ios/releases/latest>
-- 产物：`YangchengTransit-1.1.0-unsigned.ipa`（**未签名**）
+- 产物：`YangchengTransit-1.2.0-unsigned.ipa`（**未签名**）
 - 安装（自签）：Windows / Mac 用 **Sideloadly / AltStore / 爱思助手** 等，用你自己的 Apple ID 签名安装（免费账号 7 天需重签，付费开发者 1 年）；越狱 / TrollStore 设备可直接安装。
+
+## v1.2.0 更新
+
+- **按苹果 HIG 重做界面**：保留纯黑背景 + 系统分组卡片（iOS 17–25），iOS 26 起全局原生 **Liquid Glass**：
+  - 卡片使用 `.glassEffect(.regular, in: RoundedRectangle)`；返回键用圆形液态玻璃按钮；
+  - 主按钮用苹果 `.buttonStyle(.glassProminent)`；
+  - 分段控件改回原生 `Picker(.segmented)`（iOS 26 自动玻璃化）；
+  - 底部标签栏为原生 `TabView`（iOS 26 自动变为悬浮液态玻璃标签栏）。
+  - 通过 `#if compiler(>=6.2)` + `if #available(iOS 26.0, *)` 控制，低版本 Xcode / 低版本 iOS 自动回退。
+- **新增功能**
+  - 首页「常用站点 · 下一班」实时倒计时卡片（系统 `Text(timerInterval:)`，近三班到站时刻，点按直达站点详情）；
+  - 首页「广州天气与出行建议」卡片（Open-Meteo 公开接口：温度、体感、湿度、天气现象、未来 6 小时降雨概率与带伞/防暑建议）；
+  - 地图页：站点坐标 Apple 地图优先、缺失时回退 OpenStreetMap Nominatim 补全；附近同时检索地铁站与公交站；点按附近站点调用 **Apple 地图步行导航**；
+  - 新增主屏小组件「下一班到站」（WidgetKit，5 号线淘金站倒计时）。
+- 构建脚本自动选择带 iOS 26 SDK 的最新 Xcode，模拟器截图优先 iOS 26 运行时的 iPhone 17 Pro。
 
 ## 功能
 
 | 标签页 | 内容 |
 | --- | --- |
-| 首页 | 实时时钟、默认站点卡片（最近三班到站 + 首末班 + 到站倒计时）、全线路况一览、收藏站点 |
+| 首页 | 实时时钟、常用站点下一班倒计时、广州天气、新线开通倒计时、全线路况一览、收藏与最近浏览 |
 | 地铁 | 19 条线路网格（含 12 号线东西段、13 号线二期西段预留开通 2026-12-30、未开通站点置灰「预留」）、搜索站点直跳 |
 | 换乘 | 起点 → 终点换乘规划：最少换乘 / 最少站数、区间首末班校验、每段线路 ETA |
 | 公交 | 6 条公交线路（38 / 66 / 124 / 244 / 479 / 424）首末班、发车间隔、站点列表、下一班等待时间 |
-| 地图 | **Apple 地图（MapKit）**：按线路检索站点坐标、彩色线路折线 + 自绘玻璃站名气泡；**CoreLocation** 定位后 `MKLocalSearch` 查附近地铁站并按距离排序 |
-
-界面风格：iOS 原生简约风——纯黑背景 + 系统分组卡片（#1C1C1E，连续圆角，无描边无阴影）、原生系统标签栏（SwiftUI `TabView`）、系统蓝强调色、系统风格分段控件。保留的细节动效：站点右侧 ETA 数字滚动（`.contentTransition(.numericText(countsDown:))`）、SF Symbols `.symbolEffect`、`.sensoryFeedback` 触感反馈。大号到站倒计时使用苹果官方倒计时文本 `Text(timerInterval:countsDown:showsHours:)`（与锁屏计时器同一套系统实现，由系统时钟驱动逐秒跳动）。
-
-> v1.1.0 改版：去掉流动极光背景、液态玻璃描边卡片、流光按钮与自定义悬浮底栏，改为 Apple 原生简约界面。
+| 地图 | **Apple 地图（MapKit）**：按线路检索站点坐标、彩色线路折线 + 站名气泡；**CoreLocation** 定位后查附近地铁站 / 公交站并按距离排序，点按步行导航 |
 
 ## 苹果官方 API 使用点
 
-- **SwiftUI**（含 MapKit for SwiftUI 的 `Map` / `MapPolyline` / `Annotation` / `Marker` / `UserAnnotation`）
-- **MapKit**：`MKLocalSearch` 站点地理编码、附近地铁站检索
+- **SwiftUI**（含 Liquid Glass `glassEffect` / `GlassProminentButtonStyle`、MapKit for SwiftUI 的 `Map` / `MapPolyline` / `Annotation` / `Marker` / `UserAnnotation`）
+- **MapKit**：`MKLocalSearch` 站点地理编码、附近地铁站 / 公交站检索、`MKMapItem.openInMaps` 步行导航
 - **CoreLocation**：`CLLocationManager` 定位授权与定位
-- **ActivityKit + WidgetKit**：到站倒计时「实时活动」——灵动岛展开 / 紧凑 / 最小三态 + 锁屏卡片，倒计时用系统 `Text(timerInterval:countsDown:)` 自动跳动
-- **Foundation / Combine / UIKit（经 SwiftUI 桥接）**：`sensoryFeedback`、`TimelineView`、`withAnimation(.bouncing)` 等
+- **ActivityKit + WidgetKit**：到站倒计时「实时活动」+ 主屏「下一班到站」小组件，倒计时用系统 `Text(timerInterval:countsDown:)` 自动跳动
+- **UIKit / Foundation / Combine（经 SwiftUI 桥接）**：`sensoryFeedback`、`TimelineView`、`withAnimation` 等
+
+## 公开数据接口
+
+- **Open-Meteo**：`https://api.open-meteo.com/v1/forecast`（免密钥，广州天气与未来 6 小时降雨概率）
+- **OpenStreetMap Nominatim**：`https://nominatim.openstreetmap.org/search`（仅本地图 `MKLocalSearch` 无结果时兜底，遵守 1 次/秒限速）
 
 ## 工程结构
 
 ```
 project.yml                     XcodeGen 工程定义（主 App + ArrivalWidgets 扩展）
 App/
-  YangchengTransitApp / UI/RootView.swift   入口 + 五标签玻璃导航
-  Core/                         Models / TransitData / ScheduleEngine / FavoritesStore / AppState / LiveActivityManager
-  UI/                           Theme / HomeView / MetroListView / LineDetailView / StationSheetView / PlannerView / BusViews / HoursView / MapExplorerView
+  YangchengTransitApp / UI/RootView.swift   入口 + 原生 TabView 导航
+  Core/                         Models / TransitData / ScheduleEngine / FavoritesStore / AppState / LiveActivityManager / WeatherService
+  UI/                           Theme / HomeView / HomeCards / MetroListView / LineDetailView / StationSheetView / PlannerView / BusViews / HoursView / MapExplorerView
   Resources/                    metro.json / timetable.json / bus.json（由腕表版数据转换）
   Assets.xcassets/              AppIcon（1024）等
 Shared/                         ColorHex / ArrivalActivityAttributes
-Widgets/                        ArrivalWidgets.swift（Live Activity 扩展）
-Scripts/build-ipa.sh            macOS + Xcode 构建未签名 ipa 脚本
-.github/workflows/build-ipa.yml GitHub Actions：macos-15 → xcodegen → xcodebuild → 打包 ipa → 发布 Release
+Widgets/                        ArrivalWidgets.swift（Live Activity）+ NextTrainWidget.swift（主屏小组件）
+Scripts/build-ipa.sh            macOS + Xcode 构建未签名 ipa 脚本（自动选择最新 Xcode）
+Scripts/screenshot-sim.sh       iOS 模拟器逐页截图脚本
+.github/workflows/build-ipa.yml GitHub Actions：macos-15 → xcodegen → xcodebuild → 打包 ipa → 发布 Release + 截图
 tools/convert.mjs               腕表版数据 → JSON 转换脚本
 ```
 
-## 本地编译（需 macOS + Xcode 15+）
+## 本地编译（需 macOS + Xcode 26 以启用 Liquid Glass）
 
 ```bash
 brew install xcodegen
