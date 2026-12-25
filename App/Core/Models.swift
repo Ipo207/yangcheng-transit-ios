@@ -159,12 +159,29 @@ struct TripPlan {
     var transfers: Int = 0
     var from: String = ""
     var to: String = ""
-    var alt: TripPlan? = nil
+    var alt: AltPlan? = nil
 
     var estimateMinutes: Int {
-        var total = 0.0
-        for l in legs { total += Double(l.stops) * ScheduleEngine.lineUnit(l.routeId) }
-        total += Double(transfers) * 4
-        return max(1, Int(total.rounded()))
+        planEstimateMinutes(legs, transfers)
     }
+}
+
+/// 备选方案（少站数），与 TripPlan 分开定义以避免值类型递归
+struct AltPlan {
+    let legs: [PlanLeg]
+    let totalStops: Int
+    let transfers: Int
+    let from: String
+    let to: String
+
+    var estimateMinutes: Int {
+        planEstimateMinutes(legs, transfers)
+    }
+}
+
+func planEstimateMinutes(_ legs: [PlanLeg], _ transfers: Int) -> Int {
+    var total = 0.0
+    for l in legs { total += Double(l.stops) * ScheduleEngine.lineUnit(l.routeId) }
+    total += Double(transfers) * 4
+    return max(1, Int(total.rounded()))
 }

@@ -230,7 +230,9 @@ struct PlanResultView: View {
     let onEdit: () -> Void
 
     private var current: TripPlan {
-        if useAlt, let alt = plan.alt { return alt }
+        if useAlt, let alt = plan.alt {
+            return TripPlan(ok: true, msg: nil, legs: alt.legs, totalStops: alt.totalStops, transfers: alt.transfers, from: alt.from, to: alt.to, alt: nil)
+        }
         return plan
     }
 

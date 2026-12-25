@@ -143,7 +143,10 @@ enum ScheduleEngine {
     /// 运营日时钟：凌晨 0:00–4:00 仍算前一天
     static func serviceClock(_ date: Date) -> (sec: Double, weekday: Bool) {
         let c = Calendar.current.dateComponents([.hour, .minute, .second, .weekday], from: date)
-        let clock = Double((c.hour ?? 0) * 3600 + (c.minute ?? 0) * 60 + (c.second ?? 0))
+        let hh: Int = c.hour ?? 0
+        let mm: Int = c.minute ?? 0
+        let ss: Int = c.second ?? 0
+        let clock: Double = Double(hh * 3600 + mm * 60 + ss)
         var sec = clock
         var day = (c.weekday ?? 1) - 1   // 0 = 周日
         if clock < nightCutoff {
@@ -390,7 +393,10 @@ enum ScheduleEngine {
 
     static func busStatus(_ d: BusDir, now: Date = Date()) -> BusStatus {
         let c = Calendar.current.dateComponents([.hour, .minute, .second], from: now)
-        let cur = Double((c.hour ?? 0) * 3600 + (c.minute ?? 0) * 60 + (c.second ?? 0))
+        let hh: Int = c.hour ?? 0
+        let mm: Int = c.minute ?? 0
+        let ss: Int = c.second ?? 0
+        let cur: Double = Double(hh * 3600 + mm * 60 + ss)
         let first = parseHM(d.first)
         let last = parseHM(d.last)
         if cur < first {

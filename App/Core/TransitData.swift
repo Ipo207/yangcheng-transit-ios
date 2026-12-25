@@ -346,7 +346,7 @@ final class TransitData {
             return TripPlan(ok: false, msg: "两条线路暂不连通（未开通的预留段启用后可达）", from: fromName, to: toName)
         }
         if let alt = solvePlan(from: fromName, to: toName, stopsFirst: true), planSig(alt) != planSig(main) {
-            main.alt = alt
+            main.alt = AltPlan(legs: alt.legs, totalStops: alt.totalStops, transfers: alt.transfers, from: alt.from, to: alt.to)
         }
         return main
     }
