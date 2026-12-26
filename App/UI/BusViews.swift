@@ -87,16 +87,25 @@ struct BusListView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showNearby) {
-            NearbyBusStopsSheet(fixedCenter: debugCenter, app: app)
+            NearbyBusStopsSheet(fixedCenter: debugCenter ?? debugFixedCenter, app: app)
         }
         .onAppear {
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-nearbyBus") {
-                debugCenter = CLLocationCoordinate2D(latitude: 23.1357, longitude: 113.3245)
+            if debugFixedCenter != nil {
                 showNearby = true
             }
             #endif
         }
+    }
+
+    /// 截图脚本专用：`-nearbyBus` 时固定到天河体育中心附近，不请求系统定位
+    private var debugFixedCenter: CLLocationCoordinate2D? {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-nearbyBus") {
+            return CLLocationCoordinate2D(latitude: 23.1357, longitude: 113.3245)
+        }
+        #endif
+        return nil
     }
 
     private var searchBar: some View {
