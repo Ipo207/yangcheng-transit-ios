@@ -587,7 +587,7 @@ struct ExitPhotoSheet: View {
 
                 ZStack {
                     if let s = scene {
-                        LookAroundPreview(initialScene: s, allowsMotion: true)
+                        LookAroundPreview(initialScene: s)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if loading {
                         VStack(spacing: 10) {
