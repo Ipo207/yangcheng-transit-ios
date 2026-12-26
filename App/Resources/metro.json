@@ -5,8 +5,8 @@
    "id": "1",
    "name": "1号线",
    "badge": "1",
-   "color": "#edcf3b",
-   "fg": "#111111",
+   "color": "#F3D03E",
+   "fg": "#ffffff",
    "routes": [
     "1"
    ]
@@ -15,7 +15,7 @@
    "id": "2",
    "name": "2号线",
    "badge": "2",
-   "color": "#00679e",
+   "color": "#00629B",
    "fg": "#ffffff",
    "routes": [
     "2"
@@ -25,8 +25,8 @@
    "id": "3",
    "name": "3号线",
    "badge": "3",
-   "color": "#e89e47",
-   "fg": "#111111",
+   "color": "#ECA154",
+   "fg": "#ffffff",
    "routes": [
     "3",
     "3z"
@@ -36,7 +36,7 @@
    "id": "4",
    "name": "4号线",
    "badge": "4",
-   "color": "#01824a",
+   "color": "#00843D",
    "fg": "#ffffff",
    "routes": [
     "4"
@@ -46,7 +46,7 @@
    "id": "5",
    "name": "5号线",
    "badge": "5",
-   "color": "#c70541",
+   "color": "#C5003E",
    "fg": "#ffffff",
    "routes": [
     "5"
@@ -56,7 +56,7 @@
    "id": "6",
    "name": "6号线",
    "badge": "6",
-   "color": "#6e0346",
+   "color": "#80225F",
    "fg": "#ffffff",
    "routes": [
     "6"
@@ -66,8 +66,8 @@
    "id": "7",
    "name": "7号线",
    "badge": "7",
-   "color": "#9dd32d",
-   "fg": "#111111",
+   "color": "#97D700",
+   "fg": "#ffffff",
    "routes": [
     "7"
    ]
@@ -76,7 +76,7 @@
    "id": "8",
    "name": "8号线",
    "badge": "8",
-   "color": "#00858a",
+   "color": "#008C95",
    "fg": "#ffffff",
    "routes": [
     "8"
@@ -86,7 +86,7 @@
    "id": "9",
    "name": "9号线",
    "badge": "9",
-   "color": "#5ec998",
+   "color": "#71CC98",
    "fg": "#111111",
    "routes": [
     "9"
@@ -96,7 +96,7 @@
    "id": "10",
    "name": "10号线",
    "badge": "10",
-   "color": "#6e90b6",
+   "color": "#7D9BC1",
    "fg": "#ffffff",
    "routes": [
     "10"
@@ -116,7 +116,7 @@
    "id": "12",
    "name": "12号线",
    "badge": "12",
-   "color": "#59621d",
+   "color": "#59621D",
    "fg": "#ffffff",
    "routes": [
     "12"
@@ -126,7 +126,7 @@
    "id": "13",
    "name": "13号线",
    "badge": "13",
-   "color": "#888600",
+   "color": "#8E8C13",
    "fg": "#ffffff",
    "routes": [
     "13"
@@ -136,7 +136,7 @@
    "id": "14",
    "name": "14号线",
    "badge": "14",
-   "color": "#792720",
+   "color": "#81312F",
    "fg": "#ffffff",
    "routes": [
     "14",
@@ -147,7 +147,7 @@
    "id": "18",
    "name": "18号线",
    "badge": "18",
-   "color": "#364c9c",
+   "color": "#0047BB",
    "fg": "#ffffff",
    "routes": [
     "18"
@@ -157,7 +157,7 @@
    "id": "21",
    "name": "21号线",
    "badge": "21",
-   "color": "#230b55",
+   "color": "#211747",
    "fg": "#ffffff",
    "routes": [
     "21"
@@ -167,7 +167,7 @@
    "id": "22",
    "name": "22号线",
    "badge": "22",
-   "color": "#d14d23",
+   "color": "#CD5228",
    "fg": "#ffffff",
    "routes": [
     "22"
@@ -177,8 +177,8 @@
    "id": "GF",
    "name": "广佛线",
    "badge": "GF",
-   "color": "#bbd80a",
-   "fg": "#111111",
+   "color": "#BBD80A",
+   "fg": "#ffffff",
    "routes": [
     "GF"
    ]
@@ -187,8 +187,8 @@
    "id": "APM",
    "name": "APM线",
    "badge": "APM",
-   "color": "#00bde2",
-   "fg": "#111111",
+   "color": "#00BDE2",
+   "fg": "#ffffff",
    "routes": [
     "APM"
    ]
@@ -200,8 +200,8 @@
    "line": "1",
    "name": "1号线",
    "badge": "1",
-   "color": "#edcf3b",
-   "fg": "#111111",
+   "color": "#F3D03E",
+   "fg": "#ffffff",
    "from": "西塱",
    "to": "广州东站",
    "stations": [
@@ -276,7 +276,7 @@
    "line": "2",
    "name": "2号线",
    "badge": "2",
-   "color": "#00679e",
+   "color": "#00629B",
    "fg": "#ffffff",
    "from": "广州南站",
    "to": "嘉禾望岗",
@@ -384,8 +384,8 @@
    "line": "3",
    "name": "3号线",
    "badge": "3",
-   "color": "#e89e47",
-   "fg": "#111111",
+   "color": "#ECA154",
+   "fg": "#ffffff",
    "from": "海傍",
    "to": "机场北",
    "stations": [
@@ -514,8 +514,8 @@
    "line": "3",
    "name": "3号线支线",
    "badge": "3",
-   "color": "#e89e47",
-   "fg": "#111111",
+   "color": "#ECA154",
+   "fg": "#ffffff",
    "from": "体育西路",
    "to": "天河客运站",
    "stations": [
@@ -550,7 +550,7 @@
    "line": "4",
    "name": "4号线",
    "badge": "4",
-   "color": "#01824a",
+   "color": "#00843D",
    "fg": "#ffffff",
    "from": "南沙客运港",
    "to": "黄村",
@@ -659,7 +659,7 @@
    "line": "5",
    "name": "5号线",
    "badge": "5",
-   "color": "#c70541",
+   "color": "#C5003E",
    "fg": "#ffffff",
    "from": "滘口",
    "to": "黄埔新港",
@@ -791,7 +791,7 @@
    "line": "6",
    "name": "6号线",
    "badge": "6",
-   "color": "#6e0346",
+   "color": "#80225F",
    "fg": "#ffffff",
    "from": "浔峰岗",
    "to": "香雪",
@@ -931,8 +931,8 @@
    "line": "7",
    "name": "7号线",
    "badge": "7",
-   "color": "#9dd32d",
-   "fg": "#111111",
+   "color": "#97D700",
+   "fg": "#ffffff",
    "from": "美的大道",
    "to": "燕山",
    "stations": [
@@ -1057,7 +1057,7 @@
    "line": "8",
    "name": "8号线",
    "badge": "8",
-   "color": "#00858a",
+   "color": "#008C95",
    "fg": "#ffffff",
    "from": "滘心",
    "to": "万胜围",
@@ -1181,7 +1181,7 @@
    "line": "9",
    "name": "9号线",
    "badge": "9",
-   "color": "#5ec998",
+   "color": "#71CC98",
    "fg": "#111111",
    "from": "飞鹅岭",
    "to": "高增",
@@ -1237,7 +1237,7 @@
    "line": "10",
    "name": "10号线",
    "badge": "10",
-   "color": "#6e90b6",
+   "color": "#7D9BC1",
    "fg": "#ffffff",
    "from": "西塱",
    "to": "杨箕东",
@@ -1436,7 +1436,7 @@
    "line": "12",
    "name": "12号线",
    "badge": "12",
-   "color": "#59621d",
+   "color": "#59621D",
    "fg": "#ffffff",
    "from": "浔峰岗",
    "to": "大学城南",
@@ -1556,7 +1556,7 @@
    "line": "13",
    "name": "13号线",
    "badge": "13",
-   "color": "#888600",
+   "color": "#8E8C13",
    "fg": "#ffffff",
    "from": "天河公园",
    "to": "新沙",
@@ -1724,7 +1724,7 @@
    "line": "14",
    "name": "14号线",
    "badge": "14",
-   "color": "#792720",
+   "color": "#81312F",
    "fg": "#ffffff",
    "from": "乐嘉路",
    "to": "东风",
@@ -1821,7 +1821,7 @@
    "line": "14",
    "name": "14号线支线",
    "badge": "14",
-   "color": "#792720",
+   "color": "#81312F",
    "fg": "#ffffff",
    "from": "新和",
    "to": "镇龙",
@@ -1873,7 +1873,7 @@
    "line": "18",
    "name": "18号线",
    "badge": "18",
-   "color": "#364c9c",
+   "color": "#0047BB",
    "fg": "#ffffff",
    "from": "万顷沙",
    "to": "冼村",
@@ -1917,7 +1917,7 @@
    "line": "21",
    "name": "21号线",
    "badge": "21",
-   "color": "#230b55",
+   "color": "#211747",
    "fg": "#ffffff",
    "from": "天河公园",
    "to": "增城广场",
@@ -2009,7 +2009,7 @@
    "line": "22",
    "name": "22号线",
    "badge": "22",
-   "color": "#d14d23",
+   "color": "#CD5228",
    "fg": "#ffffff",
    "from": "番禺广场",
    "to": "芳村",
@@ -2053,8 +2053,8 @@
    "line": "GF",
    "name": "广佛线",
    "badge": "GF",
-   "color": "#bbd80a",
-   "fg": "#111111",
+   "color": "#BBD80A",
+   "fg": "#ffffff",
    "from": "新城东",
    "to": "沥滘",
    "stations": [
@@ -2165,8 +2165,8 @@
    "line": "APM",
    "name": "APM线",
    "badge": "APM",
-   "color": "#00bde2",
-   "fg": "#111111",
+   "color": "#00BDE2",
+   "fg": "#ffffff",
    "from": "广州塔",
    "to": "林和西",
    "stations": [

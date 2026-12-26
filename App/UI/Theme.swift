@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import UIKit
 
 // MARK: - 设计规范（iOS 原生简约风：纯黑背景 + 系统分组卡片 + 系统蓝强调色）
 
@@ -126,100 +127,79 @@ struct LineBadge: View {
     }
 }
 
-// MARK: - 广州地铁官方吊牌式线路牌（线路色底 + 白色大数字 + 号线 / Line N）
-/// 参考官方车站吊牌：圆角矩形线路色牌，左侧大号数字，右侧双行「号线 / Line N」；
-/// 通过顶部内阴影 + 底部微高光做出「下沉式」金属吊牌质感。公交仍使用 LineBadge。
+// MARK: - 广州地铁官方「下沉式」线路吊牌
+/// 按官方站牌 / 线网图 1:1 重绘：160×80、圆角 10 的纯色线路牌（无渐变、无描边、无投影），
+/// 左侧 Arial 大数字下沉，右侧「号线 / Line N」；牌面以 4x 资产内置，避免 iOS 字体度量造成偏差。
+/// 广佛线 / APM 线使用官方专用排版；公交仍使用 LineBadge。
 
 struct MetroSignBadge: View {
     let badge: String
     let name: String
     let color: String
-    /// 牌面高度；宽度按官方吊牌比例自动换算（约 1.9 倍高度）
+    /// 牌面高度；官方比例 2:1，宽度 = 2 × 高度
     var height: CGFloat = 46
 
     private var isNumeric: Bool {
         !badge.isEmpty && badge.allSatisfy { $0.isNumber }
     }
 
-    private var width: CGFloat {
-        height * (badge.count >= 3 ? 2.08 : 1.92)
+    private var assetKey: String? {
+        let key = badge.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if key == "GF" || key == "APM" { return key }
+        if !key.isEmpty && key.allSatisfy({ $0.isNumber }) { return key }
+        return nil
     }
 
-    private var corner: CGFloat {
-        height * 0.17
-    }
-
-    private var numberFont: CGFloat {
-        if isNumeric {
-            if badge.count >= 3 { return height * 0.38 }
-            return badge.count == 2 ? height * 0.47 : height * 0.63
-        }
-        return badge.count >= 3 ? height * 0.28 : height * 0.37
+    private var assetName: String? {
+        guard let key = assetKey else { return nil }
+        let candidate = "MetroSign_\(key)"
+        return UIImage(named: candidate) == nil ? nil : candidate
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: height * 0.075) {
-            Text(badge)
-                .font(.system(size: numberFont, weight: .heavy, design: .default))
-                .lineLimit(1)
-                .minimumScaleFactor(0.45)
-                .frame(minWidth: height * 0.30)
-            VStack(alignment: .leading, spacing: height * 0.005) {
+        Group {
+            if let assetName {
+                Image(assetName)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: height * 2, height: height)
+            } else {
+                fallback
+            }
+        }
+        .accessibilityLabel(isNumeric ? "\(badge)号线 Line \(badge)" : name)
+    }
+
+    private var fallbackNumberSize: CGFloat {
+        if !isNumeric { return height * 0.34 }
+        if badge.count >= 2 { return height * 0.60 }
+        return height * 0.72
+    }
+
+    /// 后续新增线路（无内置牌面）时的兜底：同样保持 2:1 比例与纯色牌面
+    private var fallback: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: height * 0.125, style: .circular)
+                .fill(Color(hex: color))
+            HStack(spacing: height * 0.05) {
+                Text(isNumeric ? badge : name)
+                    .font(.system(size: fallbackNumberSize, weight: .regular))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                 if isNumeric {
-                    Text("号线")
-                        .font(.system(size: height * 0.245, weight: .bold))
-                    Text("Line \(badge)")
-                        .font(.system(size: height * 0.185, weight: .semibold))
-                        .opacity(0.94)
-                } else {
-                    Text(name)
-                        .font(.system(size: height * 0.225, weight: .bold))
-                    Text("Line \(badge)")
-                        .font(.system(size: height * 0.16, weight: .semibold))
-                        .opacity(0.92)
+                    VStack(spacing: 0) {
+                        Text("号线")
+                            .font(.system(size: height * 0.35, weight: .medium))
+                        Text("Line \(badge)")
+                            .font(.custom("Arial", fixedSize: height * 0.24))
+                    }
                 }
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.55)
-            Spacer(minLength: 0)
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, height * 0.10)
         }
-        .foregroundStyle(Color.white)
-        .padding(.leading, height * 0.18)
-        .padding(.trailing, height * 0.14)
-        .frame(width: width, height: height)
-        .background {
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(Color(hex: color))
-                .overlay {
-                    // 下沉式牌面：顶部内阴影压暗、底部略提亮
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: Color.black.opacity(0.24), location: 0.0),
-                                    .init(color: Color.black.opacity(0.06), location: 0.42),
-                                    .init(color: Color.clear, location: 0.72),
-                                    .init(color: Color.white.opacity(0.12), location: 1.0)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [Color.black.opacity(0.28), Color.white.opacity(0.22)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 0.9
-                        )
-                }
-        }
-        .shadow(color: Color.black.opacity(0.28), radius: 2, y: 1)
-        .accessibilityLabel(isNumeric ? "\(badge)号线 Line \(badge)" : name)
+        .frame(width: height * 2, height: height)
     }
 }
 
