@@ -60,7 +60,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     }
 }
 
-// MARK: - 站点坐标补全（离线 OpenStreetMap 优先，缺失时用 Apple 地图 MKLocalSearch）
+// MARK: - 站点坐标补全（离线高德 GCJ-02 坐标优先，缺失时用 Apple 地图 MKLocalSearch）
 
 @MainActor
 final class StationGeocoder: ObservableObject {
@@ -75,10 +75,10 @@ final class StationGeocoder: ObservableObject {
         c.latitude >= 22.5 && c.latitude <= 23.6 && c.longitude >= 112.8 && c.longitude <= 113.9
     }
 
-    /// 返回可直接放到 Apple 地图上的坐标（GCJ-02）：离线 OSM 坐标先纠偏，Apple 检索结果本身就是 GCJ-02
+    /// 返回可直接放到 Apple 地图上的坐标（GCJ-02）：离线站点坐标本身就是高德 GCJ-02，无需再转换；Apple 检索结果同样为 GCJ-02
     func coordinate(for name: String) async -> CLLocationCoordinate2D? {
         if let c = TransitData.shared.stationCoord(name) {
-            return CoordTransform.wgs2gcj(c)
+            return c
         }
         if let c = cache[name] { return c }
         let req = MKLocalSearch.Request()
@@ -560,7 +560,7 @@ struct MapExplorerView: View {
             }
             .buttonStyle(PressableStyle())
 
-            Text("站点与出口坐标为离线内置（OpenStreetMap，已做 WGS-84 → GCJ-02 纠偏对齐 Apple 地图底图），少量缺失站点用 Apple 地图补全；换乘站为白点，金色「快」为快车停靠站；彩色列车图标为按时刻表推算的当前运行位置（不是实时列车定位）；点按站点可看站名与站点详情。")
+            Text("站点坐标为高德地图公开地铁数据（GCJ-02，与 Apple 地图底图同源，已修正此前 OSM 站点 100–200 米的偏差；预留新线站点用 OSM 纠偏），线路折线按站点顺序连接；出口为 OSM 坐标已做 WGS-84 → GCJ-02 纠偏；换乘站为白点，金色「快」为快车停靠站；彩色列车图标为按时刻表推算的当前运行位置（不是实时列车定位）；点按站点可看站名与站点详情。")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -755,8 +755,7 @@ struct MapExplorerView: View {
         for r in d.metro.routes {
             var coords: [CLLocationCoordinate2D] = []
             for st in r.stations {
-                guard let wgs = d.stationCoord(st.name) else { continue }
-                let c = CoordTransform.wgs2gcj(wgs)
+                guard let c = d.stationCoord(st.name) else { continue }
                 coords.append(c)
                 if stationMap[st.name] == nil {
                     let meta = d.stationMeta(st.name)
@@ -874,16 +873,18 @@ struct MapExplorerView: View {
         Task { @MainActor in
             let d = TransitData.shared
             var list: [NearbyStation] = []
+            // 用户定位为 WGS-84，先转 GCJ-02 再与站点坐标（GCJ-02）算距离
+            let here = CoordTransform.wgs2gcj(l.coordinate)
             // 地铁站：离线坐标直接算距离（无网络也可用）
-            for m in d.nearestStations(to: l.coordinate, limit: 3) {
+            for m in d.nearestStations(to: here, limit: 3) {
                 let rid = d.stationMeta(m.name)?.lines.first?.routeId
-                list.append(NearbyStation(name: m.name, coordinate: CoordTransform.wgs2gcj(m.coord), distance: m.distance, kind: "地铁站", routeId: rid))
+                list.append(NearbyStation(name: m.name, coordinate: m.coord, distance: m.distance, kind: "地铁站", routeId: rid))
             }
             // 公交站：Apple 地图检索
             var busOK = false
             let req = MKLocalSearch.Request()
             req.naturalLanguageQuery = "公交站"
-            req.region = MKCoordinateRegion(center: l.coordinate, latitudinalMeters: 3500, longitudinalMeters: 3500)
+            req.region = MKCoordinateRegion(center: here, latitudinalMeters: 3500, longitudinalMeters: 3500)
             if let resp = try? await mkLocalSearchAsync(req) {
                 busOK = true
                 var seen = Set<String>()
@@ -893,7 +894,7 @@ struct MapExplorerView: View {
                     let nm = item.name ?? "公交站"
                     if seen.contains(nm) { continue }
                     seen.insert(nm)
-                    let dist = l.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude))
+                    let dist = CLLocation(latitude: here.latitude, longitude: here.longitude).distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude))
                     buses.append(NearbyStation(name: nm, coordinate: c, distance: dist, kind: "公交站"))
                 }
                 buses.sort { $0.distance < $1.distance }
@@ -907,7 +908,7 @@ struct MapExplorerView: View {
                 let mc = nearby.filter { $0.kind == "地铁站" }.count
                 let bc = nearby.count - mc
                 statusText = "已找到附近 \(mc) 座地铁站、\(bc) 个公交站，点按条目可在 Apple 地图中导航"
-                let reg = MKCoordinateRegion(center: l.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05))
+                let reg = MKCoordinateRegion(center: here, span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05))
                 withAnimation(.easeInOut(duration: 0.6)) {
                     camera = .region(reg)
                     region = reg

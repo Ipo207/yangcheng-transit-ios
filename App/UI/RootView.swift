@@ -45,6 +45,7 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             applyLaunchArguments()
+            Task { @MainActor in ArrivalChime.shared.start() }
             if !skipLaunchLocation {
                 // 打开应用先申请定位 → 最近地铁站上灵动岛（双方向到达剩余时间）
                 LaunchStationCoordinator.shared.bootstrap()

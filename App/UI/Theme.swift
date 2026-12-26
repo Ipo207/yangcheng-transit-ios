@@ -127,6 +127,7 @@ struct LineBadge: View {
 }
 
 // MARK: - 广州地铁「药丸」标识（线路号｜车站编号，如 6|22 为长湴）
+/// 广州地铁官方样式：白底 + 黑色描边 + 黑色字，胶囊中间一条竖线分隔线路号与两位车站编号
 
 struct StationCodePill: View {
     let lineBadge: String
@@ -135,6 +136,8 @@ struct StationCodePill: View {
     /// 两位车站编号（如 "22"）；为空时只显示线路号（线路筛选胶囊）
     var code: String = ""
     var height: CGFloat = 26
+
+    private var ink: Color { Color(hex: "#111111") }
 
     private var lineFont: CGFloat {
         let c = lineBadge.count
@@ -148,25 +151,26 @@ struct StationCodePill: View {
                 .font(.system(size: lineFont, weight: .heavy, design: .rounded))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .padding(.leading, height * (code.isEmpty ? 0.36 : 0.30))
-                .padding(.trailing, height * (code.isEmpty ? 0.36 : 0.16))
+                .padding(.leading, height * (code.isEmpty ? 0.34 : 0.28))
+                .padding(.trailing, height * (code.isEmpty ? 0.34 : 0.14))
             if !code.isEmpty {
                 Rectangle()
-                    .fill(Color(hex: fg).opacity(0.55))
-                    .frame(width: 1, height: height * 0.54)
+                    .fill(ink.opacity(0.5))
+                    .frame(width: 1, height: height * 0.46)
                 Text(code)
                     .font(.system(size: height * 0.5, weight: .heavy, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .padding(.leading, height * 0.18)
-                    .padding(.trailing, height * 0.32)
+                    .padding(.leading, height * 0.16)
+                    .padding(.trailing, height * 0.30)
             }
         }
-        .foregroundStyle(Color(hex: fg))
+        .foregroundStyle(ink)
         .frame(height: height)
         .fixedSize(horizontal: true, vertical: false)
-        .background(Capsule().fill(Color(hex: color)))
+        .background(Capsule().fill(Color.white))
+        .overlay(Capsule().stroke(ink, lineWidth: max(1.2, height * 0.07)))
     }
 }
 

@@ -163,7 +163,8 @@ struct ExitsData: Decodable {
     let stations: [String: [StationExit]]
 }
 
-/// 离线站点与出口坐标（App/Resources/coords.json，来源 OpenStreetMap）
+/// 离线站点与出口坐标（App/Resources/coords.json）：
+/// 站点为高德地图公开地铁数据（GCJ-02，与 Apple 地图中国大陆底图同源），出口为 OpenStreetMap（WGS-84）
 struct CoordsData: Decodable {
     let updated: String?
     let source: String?

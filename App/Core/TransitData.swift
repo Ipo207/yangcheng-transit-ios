@@ -16,7 +16,7 @@ final class TransitData {
     let exitsUpdated: String
     let exitsStationCount: Int
     let exitsTotal: Int
-    /// 离线站点 / 出口坐标（OpenStreetMap）
+    /// 离线站点坐标（GCJ-02，高德公开地铁数据）与出口坐标（WGS-84，OpenStreetMap）
     let stationCoords: [String: [Double]]
     let exitCoords: [String: [String: [Double]]]
     /// 快慢车信息：有快车的线路 -> 快车停靠站
@@ -107,22 +107,23 @@ final class TransitData {
         exits[station] ?? []
     }
 
-    // MARK: - 离线坐标（OpenStreetMap）
+    // MARK: - 离线坐标（站点 GCJ-02；出口 WGS-84）
 
     private func coord(_ pair: [Double]?) -> CLLocationCoordinate2D? {
         guard let p = pair, p.count == 2 else { return nil }
         return CLLocationCoordinate2D(latitude: p[0], longitude: p[1])
     }
 
-    /// 站点离线坐标（若无则 nil，由界面回退 Apple 地图检索）
+    /// 站点离线坐标（GCJ-02，可直接放到 Apple 地图 / 腾讯街景；若无则 nil，由界面回退 Apple 地图检索）
     func stationCoord(_ name: String) -> CLLocationCoordinate2D? {
         coord(stationCoords[name])
     }
 
-    /// 出口离线坐标（若无则 nil，回退站点坐标）
+    /// 出口离线坐标（WGS-84）：优先精确出口坐标；缺失时用站点坐标反算回 WGS-84，调用方统一再做 WGS-84 → GCJ-02
     func exitCoord(station: String, exit: String) -> CLLocationCoordinate2D? {
         if let c = coord(exitCoords[station]?[exit]) { return c }
-        return stationCoord(station)
+        guard let s = stationCoord(station) else { return nil }
+        return CoordTransform.gcj2wgs(s)
     }
 
     /// 某出口是否有精确坐标（区分“出口位置街景”与“站点附近街景”）
@@ -130,7 +131,7 @@ final class TransitData {
         coord(exitCoords[station]?[exit]) != nil
     }
 
-    /// 离线找最近的地铁站（已开通站点，按直线距离）
+    /// 离线找最近的地铁站（已开通站点，按直线距离）；center 需为 GCJ-02（与站点坐标同坐标系）
     func nearestStations(to center: CLLocationCoordinate2D, limit: Int = 3) -> [(name: String, coord: CLLocationCoordinate2D, distance: CLLocationDistance)] {
         let here = CLLocation(latitude: center.latitude, longitude: center.longitude)
         var out: [(name: String, coord: CLLocationCoordinate2D, distance: CLLocationDistance)] = []

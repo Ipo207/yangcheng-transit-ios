@@ -67,6 +67,14 @@ struct PlannerView: View {
             if !app.planFrom.isEmpty && !app.planTo.isEmpty && plan == nil {
                 runPlan(silent: true)
             }
+            #if DEBUG
+            // 仅 Debug：供 CI 模拟器截图时直接弹出「选择起点」药丸选站页（-openPicker）
+            if ProcessInfo.processInfo.arguments.contains("-openPicker"), plan == nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    if pickerTarget == nil { pickerTarget = PickerBox(isFrom: true) }
+                }
+            }
+            #endif
         }
         .onChange(of: app.planNonce) { _, _ in
             plan = nil

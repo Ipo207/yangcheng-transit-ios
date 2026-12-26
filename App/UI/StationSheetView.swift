@@ -209,7 +209,7 @@ struct BigCountdownView: View {
     var body: some View {
         Group {
             if info.status == "before" {
-                // 距首班车：苹果原生倒计时文本 Text(timerInterval:) + 秒表环动画
+                // 距首班车：整圈收缩 + 秒针旋转 + 数字滚动动画
                 HStack(alignment: .center, spacing: 12) {
                     StopwatchRing(remaining: info.waitSec, size: 50, color: Color(hex: "#64D2FF"))
                     CountdownTimerText(seconds: info.waitSec, size: 52, weight: .semibold, color: .white)
@@ -221,10 +221,7 @@ struct BigCountdownView: View {
             } else if info.waitSec <= 5 {
                 HStack(alignment: .center, spacing: 12) {
                     StopwatchRing(remaining: 5, size: 50, color: Theme.amber)
-                    Text("即将到站")
-                        .font(.system(size: 40, weight: .bold))
-                        .foregroundStyle(Theme.amber)
-                        .contentTransition(.numericText())
+                    PulsingArrivalText(size: 40, weight: .bold)
                 }
             } else {
                 HStack(alignment: .center, spacing: 14) {
@@ -236,44 +233,66 @@ struct BigCountdownView: View {
     }
 }
 
-/// 秒表环动画：圆环随剩余时间平滑收缩，内圈「秒针」每秒旋转一圈（TimelineView(.animation) 逐帧驱动）
+/// 秒表环动画：整圈随剩余时间逐帧平滑收缩 + 秒针每帧丝滑旋转 + 内圈光晕呼吸；剩余 ≤10 秒时整圈脉冲发光
 struct StopwatchRing: View {
     let remaining: Double
     var size: CGFloat = 50
     var color: Color = Theme.accent
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: remaining <= 0)) { ctx in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: remaining <= 0)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             let frac = t - t.rounded(.down)                // 当前这一秒的进度 0 → 1
             let start = max(1, remaining)
             let smoothLeft = max(0, start - frac)         // 平滑递减的剩余秒
             let progress = min(1, max(0, smoothLeft / start))
+            let urgent = remaining <= 10 && remaining > 0
+            let pulse = urgent ? (0.5 + 0.5 * sin(t * .pi * 4)) : 0   // 2 Hz 呼吸脉冲
+            let lw = max(3, size * 0.075)
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.12), lineWidth: 4)
+                    .fill(color.opacity(urgent ? 0.10 + 0.16 * pulse : 0.06))
                 Circle()
-                    .trim(from: 0, to: CGFloat(max(0.02, progress)))
-                    .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .stroke(Color.white.opacity(0.12), lineWidth: lw)
+                Circle()
+                    .trim(from: 0, to: CGFloat(max(0.03, progress)))
+                    .stroke(
+                        AngularGradient(
+                            gradient: Gradient(colors: [color.opacity(0.45), color, color]),
+                            center: .center,
+                            startAngle: .degrees(-90),
+                            endAngle: .degrees(270)
+                        ),
+                        style: StrokeStyle(lineWidth: lw, lineCap: .round)
+                    )
                     .rotationEffect(.degrees(-90))
-                // 秒针：每秒顺时针扫一圈，模拟秒表
-                Capsule()
-                    .fill(color)
-                    .frame(width: 2.2, height: size * 0.34)
-                    .offset(y: -size * 0.17)
-                    .rotationEffect(.degrees(frac * 360))
+                    .shadow(color: color.opacity(urgent ? 0.35 + 0.5 * pulse : 0.3), radius: urgent ? 2 + 5 * pulse : 2)
+                // 秒针：每帧平滑顺时针扫一圈，针尖一颗亮点
+                ZStack {
+                    Capsule()
+                        .fill(color)
+                        .frame(width: max(2, size * 0.05), height: size * 0.34)
+                        .offset(y: -size * 0.17)
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: max(3, size * 0.095), height: max(3, size * 0.095))
+                        .offset(y: -size * 0.34)
+                        .shadow(color: color.opacity(0.8), radius: 2)
+                }
+                .rotationEffect(.degrees(frac * 360))
                 Circle()
                     .fill(Color.white)
-                    .frame(width: 4, height: 4)
+                    .frame(width: max(4, size * 0.09), height: max(4, size * 0.09))
+                    .scaleEffect(urgent ? 1 + 0.45 * pulse : 1)
             }
             .frame(width: size, height: size)
+            .scaleEffect(urgent ? 1 + 0.06 * pulse : 1)
         }
         .accessibilityHidden(true)
     }
 }
 
-/// 苹果官方 API 倒计时：SwiftUI Text(timerInterval:countsDown:showsHours:)
-/// 由系统时钟驱动逐秒刷新，不依赖视图手动刷新，样式与锁屏计时器一致
+/// 倒计时数字：整个数字逐秒滚动（numericText）+ 冒号呼吸闪烁 + 最后 10 秒变琥珀色呼吸脉冲
 struct CountdownTimerText: View {
     let seconds: Double
     var size: CGFloat = 60
@@ -281,16 +300,66 @@ struct CountdownTimerText: View {
     var color: Color = .white
 
     var body: some View {
-        let start = Date()
-        let end = start.addingTimeInterval(max(1, seconds))
-        Text(timerInterval: start...end, countsDown: true, showsHours: false)
-            .font(.system(size: size, weight: weight))
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            let total = max(0, Int(ceil(seconds)))
+            let h = total / 3600
+            let m = (total % 3600) / 60
+            let s = total % 60
+            let urgent = seconds <= 10 && seconds > 0
+            let colon = 0.25 + 0.75 * abs(sin(t * .pi))            // 1 秒一次呼吸闪烁
+            let pulse = urgent ? (0.5 + 0.5 * sin(t * .pi * 4)) : 0
+            let tint = urgent ? Theme.amber : color
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                if h > 0 {
+                    digit("\(h)", total: total, tint: tint, weight: weight, size: size)
+                    colonText(colon)
+                }
+                digit(h > 0 ? String(format: "%02d", m) : "\(m)", total: total, tint: tint, weight: weight, size: size)
+                colonText(colon)
+                digit(String(format: "%02d", s), total: total, tint: tint, weight: weight, size: size)
+            }
             .monospacedDigit()
-            .foregroundStyle(color)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
+            .shadow(color: urgent ? Theme.amber.opacity(0.2 + 0.45 * pulse) : .clear, radius: urgent ? 4 + 8 * pulse : 0)
+            .scaleEffect(urgent ? 1 + 0.035 * pulse : 1, anchor: .leading)
+        }
+    }
+
+    private func digit(_ str: String, total: Int, tint: Color, weight: Font.Weight, size: CGFloat) -> some View {
+        Text(str)
+            .font(.system(size: size, weight: weight, design: .rounded))
+            .foregroundStyle(tint)
             .contentTransition(.numericText(countsDown: true))
-            .animation(.snappy(duration: 0.25), value: Int(seconds.rounded()))
+            .animation(.snappy(duration: 0.45, extraBounce: 0.1), value: total)
+    }
+
+    private func colonText(_ opacity: Double) -> some View {
+        Text(":")
+            .font(.system(size: size * 0.9, weight: .bold, design: .rounded))
+            .foregroundStyle(color.opacity(opacity))
+            .padding(.horizontal, size * 0.03)
+    }
+}
+
+/// 「即将到站」：逐帧呼吸缩放 + 发光脉冲
+struct PulsingArrivalText: View {
+    var text: String = "即将到站"
+    var size: CGFloat = 30
+    var weight: Font.Weight = .semibold
+    var color: Color = Theme.amber
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            let p = 0.5 + 0.5 * sin(t * .pi * 4)
+            Text(text)
+                .font(.system(size: size, weight: weight, design: .rounded))
+                .foregroundStyle(color.opacity(0.62 + 0.38 * p))
+                .shadow(color: color.opacity(0.2 + 0.4 * p), radius: 2 + 6 * p)
+                .scaleEffect(1 + 0.045 * p, anchor: .leading)
+        }
     }
 }
 

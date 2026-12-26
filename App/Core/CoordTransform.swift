@@ -1,9 +1,10 @@
 import Foundation
 import CoreLocation
 
-/// 坐标转换：离线站点 / 出口坐标来自 OpenStreetMap（WGS-84），
-/// 而中国大陆的 Apple 地图、腾讯地图使用 GCJ-02（火星坐标系）底图，
-/// 直接把 WGS-84 点上去会整体偏移约 300–600 米，所以上地图前统一转成 GCJ-02。
+/// 坐标转换：
+/// - 地铁站点坐标来自高德地图公开地铁数据，本身就是 GCJ-02（与 Apple 地图中国大陆底图同源）；
+/// - 出口坐标来自 OpenStreetMap（WGS-84），上地图 / 看街景前需要 WGS-84 → GCJ-02 纠偏；
+/// - CoreLocation 拿到的用户定位是 WGS-84，与站点算距离前也要先转成 GCJ-02。
 enum CoordTransform {
     static func outOfChina(lat: Double, lon: Double) -> Bool {
         lon < 72.004 || lon > 137.8347 || lat < 0.8293 || lat > 55.8271
@@ -47,7 +48,26 @@ enum CoordTransform {
         wgs2gcj(lat: c.latitude, lon: c.longitude)
     }
 
-    /// 离线 WGS-84 站点 / 出口坐标 → 地图显示用 GCJ-02
+    /// GCJ-02 → WGS-84（数值迭代反解，误差 < 1 米）
+    static func gcj2wgs(lat: Double, lon: Double) -> CLLocationCoordinate2D {
+        if outOfChina(lat: lat, lon: lon) {
+            return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        }
+        var wLat = lat
+        var wLon = lon
+        for _ in 0..<4 {
+            let g = wgs2gcj(lat: wLat, lon: wLon)
+            wLat -= g.latitude - lat
+            wLon -= g.longitude - lon
+        }
+        return CLLocationCoordinate2D(latitude: wLat, longitude: wLon)
+    }
+
+    static func gcj2wgs(_ c: CLLocationCoordinate2D) -> CLLocationCoordinate2D {
+        gcj2wgs(lat: c.latitude, lon: c.longitude)
+    }
+
+    /// WGS-84 → 地图显示用 GCJ-02（出口坐标、用户定位纠偏用）
     static func display(_ c: CLLocationCoordinate2D) -> CLLocationCoordinate2D {
         wgs2gcj(c)
     }

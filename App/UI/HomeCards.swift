@@ -1,6 +1,214 @@
 import SwiftUI
+import MapKit
+import UIKit
 
-// MARK: - 常用站点 · 下一班（苹果原生倒计时 Text(timerInterval:)）
+// MARK: - 首页顶部：最近地铁站（距离 + 双方向到站倒计时 + 导航去这里）
+
+struct NearestStationCard: View {
+    @ObservedObject var app: AppState
+    @ObservedObject private var coord = LaunchStationCoordinator.shared
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            content(now: context.date)
+        }
+    }
+
+    @ViewBuilder
+    private func content(now: Date) -> some View {
+        let d = TransitData.shared
+        if let st = coord.nearestStation,
+           let pr = LaunchStationCoordinator.primaryRoute(for: st),
+           let meta = d.stationMeta(st) {
+            let labels = ScheduleEngine.dirInfo(pr.routeId, pr.index)?.labels ?? ["—", "—"]
+            let a0 = ScheduleEngine.arrInfo(pr.routeId, pr.index, 0, now)
+            let a1 = ScheduleEngine.arrInfo(pr.routeId, pr.index, 1, now)
+            let distText = coord.nearestDistanceText.isEmpty ? "—" : coord.nearestDistanceText
+            VStack(alignment: .leading, spacing: 12) {
+                Button {
+                    app.openLine(pr.routeId, station: st)
+                } label: {
+                    HStack(alignment: .center, spacing: 12) {
+                        Image(systemName: "location.fill")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 38, height: 38)
+                            .background(Circle().fill(Theme.green.opacity(0.9)))
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text("最近地铁站")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Theme.textSecondary)
+                                Text("距你 \(distText)")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Theme.green)
+                            }
+                            HStack(spacing: 7) {
+                                Text(st)
+                                    .font(.system(size: 22, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                ForEach(Array(meta.lines.prefix(4))) { l in
+                                    LineBadge(text: l.badge, color: l.color, fg: l.fg, size: 22)
+                                }
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+
+                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+
+                VStack(spacing: 9) {
+                    directionRow(label: labels[0], info: a0)
+                    directionRow(label: labels[1], info: a1)
+                }
+
+                Button {
+                    openWalkingNavigation(station: st)
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
+                            .font(.system(size: 13, weight: .bold))
+                        Text("导航去这里")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text("Apple 地图步行")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .opacity(0.8)
+                        Spacer(minLength: 4)
+                        Text(distText)
+                            .font(.system(size: 13, weight: .semibold))
+                            .monospacedDigit()
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Theme.accent)
+                    )
+                }
+                .buttonStyle(PressableStyle())
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard(corner: 24, tint: Theme.green, radius: 16)
+        } else if coord.authDenied {
+            promptCard(
+                icon: "location.slash.fill",
+                title: "未获得定位权限",
+                sub: "开启定位后，这里显示最近地铁站的距离、两个方向的到站时间和导航",
+                button: "去设置开启"
+            ) {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+        } else {
+            promptCard(
+                icon: "location.fill",
+                title: "定位查看最近地铁站",
+                sub: coord.locating ? "正在获取你的位置…" : "允许定位后，这里显示最近地铁站距离、两个方向到站时间和导航去这里",
+                button: coord.locating ? "定位中…" : "允许定位"
+            ) {
+                LaunchStationCoordinator.shared.bootstrap()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func directionRow(label: String, info: ArrInfo) -> some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(dotColor(info))
+                .frame(width: 7, height: 7)
+            Text(label)
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Spacer(minLength: 6)
+            if info.status == "run" {
+                if info.waitSec > 5 {
+                    StopwatchRing(remaining: info.waitSec, size: 24, color: info.waitSec <= 10 ? Theme.amber : Theme.green)
+                    CountdownTimerText(seconds: info.waitSec, size: 25, weight: .semibold, color: .white)
+                        .frame(minWidth: 64, alignment: .trailing)
+                } else {
+                    PulsingArrivalText(text: "即将到站", size: 18, weight: .semibold)
+                }
+            } else if info.status == "before" {
+                Text(info.firstText.isEmpty ? "首班车未发车" : "首班 \(info.firstText)")
+                    .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(hex: "#64D2FF"))
+            } else {
+                Text(info.lastText.isEmpty ? "今日已收车" : "已收车 · 末班 \(info.lastText)")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+        }
+        .frame(minHeight: 28)
+    }
+
+    private func dotColor(_ info: ArrInfo) -> Color {
+        switch info.status {
+        case "run": return info.waitSec <= 10 ? Theme.amber : Theme.green
+        case "before": return Color(hex: "#64D2FF")
+        default: return Theme.textTertiary
+        }
+    }
+
+    private func promptCard(icon: String, title: String, sub: String, button: String, action: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Theme.green)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Theme.green.opacity(0.16)))
+                Text(title)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                Spacer(minLength: 0)
+                Button(action: action) {
+                    Text(button)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Capsule().fill(Theme.accent))
+                }
+                .buttonStyle(PressableStyle())
+            }
+            Text(sub)
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(corner: 22, radius: 14)
+    }
+
+    /// 在 Apple 地图中打开到该站的步行导航（目的地坐标为 GCJ-02，与 Apple 地图中国大陆底图一致）
+    private func openWalkingNavigation(station: String) {
+        guard let c = coord.nearestCoord ?? TransitData.shared.stationCoord(station) else { return }
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: c))
+        item.name = station + "站"
+        item.openInMaps(launchOptions: [
+            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking
+        ])
+    }
+}
+
+// MARK: - 常用站点 · 下一班（逐帧动画倒计时）
 
 struct NextTrainCard: View {
     @ObservedObject var app: AppState
@@ -64,9 +272,7 @@ struct NextTrainCard: View {
                                     .font(.system(size: 28, weight: .semibold))
                                     .foregroundStyle(Theme.textSecondary)
                             } else {
-                                Text("即将到站")
-                                    .font(.system(size: 30, weight: .semibold))
-                                    .foregroundStyle(Theme.amber)
+                                PulsingArrivalText(text: "即将到站", size: 30, weight: .semibold)
                             }
                             Spacer(minLength: 4)
                             Text(labels[0])
