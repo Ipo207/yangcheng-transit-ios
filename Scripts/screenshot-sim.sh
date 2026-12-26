@@ -178,6 +178,8 @@ shoot 10-line14 -line 14
 shoot 11-map13 -map 13
 shoot 12-exitphoto -line 5 -station "淘金" -photoExit A
 shoot 08-hours -hours 1
+shoot 13-buslist -tab bus
+shoot 14-busnearby -tab bus -nearbyBus
 
 ls -lh "$OUT_DIR"
 

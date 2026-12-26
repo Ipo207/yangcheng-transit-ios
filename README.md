@@ -2,13 +2,21 @@
 
 真正的 iPhone 原生 App（SwiftUI），不是网页套壳：**SwiftUI + Liquid Glass + MapKit + CoreLocation + ActivityKit（灵动岛 / 锁屏实时活动）+ WidgetKit**，界面按 **苹果人机界面指南（HIG）** 设计；由 **GitHub Actions（macOS Runner + Xcode）** 自动编译并发布 **未签名 `.ipa`** 到 Releases。
 
-> 数据来自「羊城腕行」小米手环快应用 v1.6.1：19 条地铁线 / 21 条运行路径 / 317 站 / 6 条公交线路 + 首末班与全天时刻表，离线内置，到站倒计时由内置时刻表每秒推算；站点坐标、地图折线与附近站点由 Apple 地图（MapKit）实时检索，缺失时回退 OpenStreetMap Nominatim；天气来自 Open-Meteo 公开接口（均需要网络）。
+> 地铁：19 条线 / 21 条运行路径 / 317 站 + 首末班与全天时刻表，离线内置，地铁到站倒计时由内置时刻表每秒推算；公交：接入车来了（chelaile）公开接口，全市 1345 条公交线路 / 2422 个方向 / 约 5.3 万个站点离线内置，**每站实时到站时间在线查询**（每 15 秒刷新）；地图站点坐标来自 OpenStreetMap 离线坐标；天气来自 Open-Meteo 公开接口；出口街景来自 Apple 地图 Look Around（在线功能需要网络）。
 
 ## 下载 IPA
 
 - Releases：<https://github.com/Ipo207/yangcheng-transit-ios/releases/latest>
-- 产物：`YangchengTransit-1.4.0-unsigned.ipa`（**未签名**）
+- 产物：`YangchengTransit-1.5.0-unsigned.ipa`（**未签名**）
 - 安装（自签）：Windows / Mac 用 **Sideloadly / AltStore / 爱思助手** 等，用你自己的 Apple ID 签名安装（免费账号 7 天需重签，付费开发者 1 年）；越狱 / TrollStore 设备可直接安装。
+
+## v1.5.0 更新
+
+- **接入广州全市公交**：线路与站点来自车来了（chelaile）公开接口（cityId=040），离线库内置 **1345 条线路、2422 个方向、约 5.3 万个站点**（含夜班、番禺 / 南沙 / 增城 / 从化 / 花都 / BRT / 高校与地铁接驳专线），站点去重后 9667 个站台（9526 个含坐标），可用于附近公交站与距离计算。
+- **实时到站**：公交线路详情页每一站右侧显示实时到站时间（「X 分钟」「即将到站」「预计 HH:mm 首站发车」），并显示后续车辆数量或距离；每 15 秒自动刷新，可手动刷新。
+- **全城搜公交**：公交页支持按线路号（如 38、B1）、线路名或途经站名搜索，列出全部 1345 条线路（含票价、首末班、双向 / 环线标识）。
+- **附近公交站**：按当前位置列出 2.5 km 内最近站台与距离，点站台查看经过的全部线路及每条线路的实时到站，点线路进入线路页。
+- **公开接口说明**：`GET https://web.chelaile.net.cn/api/bus/line!encryptedTsfRealInfos.action`（参数 `reqSrc=2&cityId=040&localCityId=040&lineStn=线路方向id,站点id,,站序;…`，MD5 签名 `cryptoSign`，响应 AES-256-ECB 加密）；仅用于查询实时到站，数据版权归原服务方。
 
 ## v1.4.0 更新
 

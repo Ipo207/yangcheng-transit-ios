@@ -8,7 +8,8 @@ final class TransitData {
 
     let metro: MetroData
     let timetable: TimetableData
-    let busData: BusData
+    /// 全市公交离线库（约 3 MB）：首次使用时才解码，避免小组件进程白白占内存
+    lazy var busData: BusData = Self.load("bus")
     /// 各站出入口：[站名: [出口]]
     let exits: [String: [StationExit]]
     /// 出入口数据更新日期
@@ -36,10 +37,14 @@ final class TransitData {
 
     private var _stationDirectory: [StationEntry] = []
 
+    // 公交索引（首次使用时构建）
+    private var _busLinesById: [String: BusLine]?
+    private var _busStopIndex: [String: BusStopInfo]?
+    private var _busStopList: [BusStopInfo]?
+
     private init() {
         metro = Self.load("metro")
         timetable = Self.load("timetable")
-        busData = Self.load("bus")
 
         if let ex: ExitsData = Self.loadOptional("exits") {
             exits = ex.stations
@@ -493,5 +498,135 @@ final class TransitData {
             main.alt = AltPlan(legs: alt.legs, totalStops: alt.totalStops, transfers: alt.transfers, from: alt.from, to: alt.to)
         }
         return main
+    }
+}
+
+// MARK: - 全市公交检索 / 附近站点（车来了离线库）
+
+/// 一次实时到站查询的 (线路方向, 站点, 站序)
+struct BusETAQuery: Hashable {
+    let lineId: String
+    let sid: String
+    let order: Int
+}
+
+/// 某个站台上经过的线路方向
+struct BusStopRef: Hashable {
+    let lineId: String
+    let dirIndex: Int
+    let order: Int
+}
+
+/// 公交站台（按车来了 sId 聚合）
+struct BusStopInfo: Identifiable {
+    var id: String { sid }
+    let sid: String
+    let name: String
+    let lat: Double
+    let lon: Double
+    let refs: [BusStopRef]
+}
+
+struct NearbyBusStop: Identifiable {
+    var id: String { info.sid }
+    let info: BusStopInfo
+    let distance: Double
+
+    var distanceText: String {
+        distance < 1000 ? "\(Int(distance.rounded())) 米" : String(format: "%.1f 公里", distance / 1000)
+    }
+}
+
+extension TransitData {
+    private func ensureBusIndex() -> ([String: BusLine], [String: BusStopInfo], [BusStopInfo]) {
+        if let byId = _busLinesById, let idx = _busStopIndex, let list = _busStopList {
+            return (byId, idx, list)
+        }
+        var byId: [String: BusLine] = [:]
+        var refsBySid: [String: [BusStopRef]] = [:]
+        var nameBySid: [String: String] = [:]
+        var coordBySid: [String: (lat: Double, lon: Double)] = [:]
+        for line in busData.lines {
+            if byId[line.id] == nil { byId[line.id] = line }
+            for (di, dir) in line.dirs.enumerated() {
+                let sids = dir.sids ?? []
+                for i in 0..<dir.stops.count {
+                    let sid = i < sids.count ? sids[i] : ""
+                    if sid.isEmpty { continue }
+                    let ref = BusStopRef(lineId: line.id, dirIndex: di, order: i + 1)
+                    if refsBySid[sid] == nil { refsBySid[sid] = [ref] }
+                    else if !refsBySid[sid]!.contains(ref) { refsBySid[sid]!.append(ref) }
+                    if nameBySid[sid] == nil { nameBySid[sid] = dir.stops[i] }
+                    if coordBySid[sid] == nil, let c = dir.coord(at: i) { coordBySid[sid] = c }
+                }
+            }
+        }
+        var idx: [String: BusStopInfo] = [:]
+        var list: [BusStopInfo] = []
+        for (sid, refs) in refsBySid {
+            guard let nm = nameBySid[sid] else { continue }
+            let c = coordBySid[sid] ?? (0, 0)
+            let info = BusStopInfo(sid: sid, name: nm, lat: c.0, lon: c.1, refs: refs)
+            idx[sid] = info
+            if c.0 != 0 && c.1 != 0 { list.append(info) }
+        }
+        _busLinesById = byId
+        _busStopIndex = idx
+        _busStopList = list
+        return (byId, idx, list)
+    }
+
+    func busLine(id: String) -> BusLine? {
+        ensureBusIndex().0[id]
+    }
+
+    func busStop(sid: String) -> BusStopInfo? {
+        ensureBusIndex().1[sid]
+    }
+
+    /// 按线路号 / 线路名 / 途经站名搜索公交线路
+    func searchBusLines(_ raw: String) -> [BusLine] {
+        let q = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let all = busData.lines
+        if q.isEmpty { return all }
+        var hit: [BusLine] = []
+        var stopHitLines = Set<String>()
+        for line in all {
+            if line.id.lowercased().contains(q) || line.name.lowercased().contains(q) {
+                hit.append(line)
+                continue
+            }
+            var matched = false
+            outer: for dir in line.dirs {
+                for s in dir.stops where s.lowercased().contains(q) {
+                    matched = true
+                    break outer
+                }
+            }
+            if matched { stopHitLines.insert(line.id) }
+        }
+        if !stopHitLines.isEmpty {
+            // 站名命中的线路排在后面，保持原排序
+            let headIds = Set(hit.map { $0.id })
+            let tailLines = all.filter { stopHitLines.contains($0.id) && !headIds.contains($0.id) }
+            hit.append(contentsOf: tailLines)
+        }
+        return hit
+    }
+
+    /// 距离 (lat, lon) 最近的公交站台（默认 2.5 km 内）
+    func nearestBusStops(lat: Double, lon: Double, limit: Int = 16, maxDistance: Double = 2500) -> [NearbyBusStop] {
+        let list = ensureBusIndex().2
+        let center = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        var out: [NearbyBusStop] = []
+        for s in list {
+            let c = CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon)
+            let meters = haversineKm(center, c) * 1000
+            if meters <= maxDistance {
+                out.append(NearbyBusStop(info: s, distance: meters))
+            }
+        }
+        out.sort { $0.distance < $1.distance }
+        return Array(out.prefix(limit))
     }
 }

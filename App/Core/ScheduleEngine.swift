@@ -392,6 +392,9 @@ enum ScheduleEngine {
     // MARK: - 公交运营状态
 
     static func busStatus(_ d: BusDir, now: Date = Date()) -> BusStatus {
+        if d.first.isEmpty || d.last.isEmpty {
+            return BusStatus(text: "运营时间以现场公告为准", kind: "off")
+        }
         let c = Calendar.current.dateComponents([.hour, .minute, .second], from: now)
         let hh: Int = c.hour ?? 0
         let mm: Int = c.minute ?? 0

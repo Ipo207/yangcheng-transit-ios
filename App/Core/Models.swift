@@ -82,12 +82,25 @@ struct BusLine: Decodable, Identifiable {
 }
 
 struct BusDir: Decodable {
+    /// 车来了线路方向 id（如 020-00380-0），实时到站查询用
+    let lineId: String?
     let from: String
     let to: String
     let first: String
     let last: String
+    let price: String?
     let stops: [String]
+    /// 与 stops 一一对应的站点 id（车来了 sId）
+    let sids: [String]?
+    /// 与 stops 一一对应的 [纬度, 经度]（WGS-84），缺失为 null
+    let coords: [[Double]?]?
     let loop: Bool?
+
+    /// 第 i 站的坐标（WGS-84）
+    func coord(at i: Int) -> (lat: Double, lon: Double)? {
+        guard let coords = coords, i >= 0, i < coords.count, let c = coords[i], c.count >= 2, c[0] != 0, c[1] != 0 else { return nil }
+        return (c[0], c[1])
+    }
 }
 
 // MARK: - 轻量展示模型

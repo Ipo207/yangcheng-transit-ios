@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.4.0 · iOS 原生版（未签名 IPA）。本版更新：① 全新极简纯白地铁车头 App 图标；② 倒计时加入秒表环动画（秒针每秒扫一圈、圆环随剩余时间平滑收缩，底层仍为苹果 Text(timerInterval:) 系统倒计时），首页时钟带滚动秒数；③ 地图修复：改用离线 OpenStreetMap 站点坐标（333 站 + 918 个出口坐标），线路不再错位；站名标签自动避让、放大显示全部、点按站点可直达站点详情；④ 快慢车标注：14 / 21 / 18 号线在线路页、站点页、地图同时标注「快」快车停靠与「慢」慢车停靠，规划页提示可乘快车；⑤ 出入口新增照片功能：点每个出口右侧相机按钮查看 Apple 地图 Look Around 街景（按出口精确坐标，无坐标回退站点位置，无街景时显示出口地图位置）；⑥ 换乘规划新增里程与票价估算（广州地铁按里程计价，羊城通 9.5 折）；⑦ 附近地铁站改为离线坐标计算，公交站由 Apple 地图检索。安装方式：使用 Sideloadly / AltStore / 爱思助手等工具用自己的 Apple ID 自签安装。"
-          if gh release view v1.4.0 >/dev/null 2>&1; then
-            gh release edit v1.4.0 --title "羊城出行 v1.4.0（iOS 原生 · 快慢车 · 出口街景 · 秒表动画 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.5.0 · iOS 原生版（未签名 IPA）。本版更新：① 接入广州市全市公交：车来了公开接口，1345 条线路 / 2422 个方向 / 约 5.3 万个站点离线内置（含夜班、番禺 / 南沙 / 增城 / 从化 / 花都 / 高校与地铁接驳专线）；② 公交线路页每站右侧显示实时到站：几分钟到站 / 即将到站 / 首站预计发车，支持显示后续车辆数量与距离，每 15 秒自动刷新，可手动刷新；③ 支持按线路号、线路名或途经站名搜索全城公交；④ 新增「附近公交站」：定位后列出步行范围（2.5 km）内站台与距离，点站台看经过的全部线路及每条线路实时到站，点线路直达线路页；⑤ 公交线路页显示票价、首末班、环线 / 双向标识。数据来源：线路站点来自车来了公开接口离线库，实时到站为公开接口实时查询，仅供参考。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
+          if gh release view v1.5.0 >/dev/null 2>&1; then
+            gh release edit v1.5.0 --title "羊城出行 v1.5.0（iOS 原生 · 全市公交 · 实时到站 · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.4.0 --title "羊城出行 v1.4.0（iOS 原生 · 快慢车 · 出口街景 · 秒表动画 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.5.0 --title "羊城出行 v1.5.0（iOS 原生 · 全市公交 · 实时到站 · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.4.0 "$IPA" --clobber
+          gh release upload v1.5.0 "$IPA" --clobber
 
   screenshots:
     runs-on: macos-15
