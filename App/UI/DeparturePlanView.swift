@@ -158,34 +158,37 @@ struct DeparturePlanCard: View {
     private func resultBlock(_ ev: DepartureEvaluation, hh: String) -> some View {
         if ev.info.status == "run" {
             let clocks = [ev.arrivalText] + ev.laterClocks
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(ev.arrivalText)
-                    .font(.system(size: 36, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("出门后到站")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.green)
-                    Text(ev.waitMinutes <= 0 ? "出门即到" : "\(hh) 出门后等约 \(ev.waitMinutes) 分钟")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-                Spacer(minLength: 4)
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text(clocks.count >= 2 ? "近三班" : "班次")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Theme.textTertiary)
-                    HStack(spacing: 5) {
-                        ForEach(Array(clocks.prefix(3).enumerated()), id: \.offset) { i, t in
-                            Text(t)
-                                .font(.system(size: 12.5, weight: i == 0 ? .bold : .regular))
-                                .monospacedDigit()
-                                .foregroundStyle(i == 0 ? Theme.green : Theme.textSecondary)
-                        }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(ev.arrivalText)
+                        .font(.system(size: 36, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .fixedSize()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("出门后到站")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.green)
+                        Text(ev.waitMinutes <= 0 ? "出门即到" : "\(hh) 出门后等约 \(ev.waitMinutes) 分钟")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 8) {
+                    Text(clocks.count >= 2 ? "近三班" : "班次")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textTertiary)
+                    ForEach(Array(clocks.prefix(3).enumerated()), id: \.offset) { i, t in
+                        Text(t)
+                            .font(.system(size: 13, weight: i == 0 ? .bold : .regular))
+                            .monospacedDigit()
+                            .foregroundStyle(i == 0 ? Theme.green : Theme.textSecondary)
+                            .fixedSize()
+                    }
+                    Spacer(minLength: 0)
                 }
             }
         } else if ev.info.status == "before" {
