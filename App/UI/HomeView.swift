@@ -17,7 +17,9 @@ struct HomeView: View {
 
                     NearestStationCard(app: app)
                     DeparturePlanCard(app: app)
-                    NextTrainCard(app: app, favs: favs)
+                    if favs.favs.contains(where: { $0.type == "station" }) {
+                        NextTrainCard(app: app, favs: favs)
+                    }
                     WeatherCard(weather: weather)
 
                     if let i12 = d.lineOpenInfo("12") {

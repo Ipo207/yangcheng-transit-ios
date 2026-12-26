@@ -119,7 +119,11 @@ enum MetroTime {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone
         let c = cal.dateComponents([.hour, .minute, .second], from: date)
-        return Double((c.hour ?? 0) * 3600 + (c.minute ?? 0) * 60 + (c.second ?? 0))
+        let h = c.hour ?? 0
+        let m = c.minute ?? 0
+        let s = c.second ?? 0
+        let total = h * 3600 + m * 60 + s
+        return Double(total)
     }
 }
 
