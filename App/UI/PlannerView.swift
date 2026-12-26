@@ -497,13 +497,18 @@ struct StationPickerSheet: View {
                                 .frame(maxWidth: .infinity)
                         } else {
                             ForEach(items) { it in
+                                let primary = primaryLine(for: it)
+                                let others = it.lines.filter { l in
+                                    guard let p = primary else { return true }
+                                    return p.routeId != l.routeId || p.id != l.id
+                                }
                                 Button {
                                     onPick(it.name)
                                     dismiss()
                                 } label: {
                                     HStack(spacing: 10) {
-                                        if let first = it.lines.first {
-                                            // 广州地铁风格「药丸」车站编号：线路号｜站序号
+                                        if let first = primary {
+                                            // 广州地铁「药丸」：左侧当前线路（筛选线路优先）｜本站官方编号，右侧为换乘线路编号
                                             StationCodePill(
                                                 lineBadge: first.badge,
                                                 color: first.color,
@@ -518,7 +523,7 @@ struct StationPickerSheet: View {
                                             .foregroundStyle(.white)
                                         Spacer(minLength: 4)
                                         HStack(spacing: 4) {
-                                            ForEach(Array(it.lines.dropFirst().prefix(3))) { l in
+                                            ForEach(Array(others.prefix(3))) { l in
                                                 StationCodePill(
                                                     lineBadge: l.badge,
                                                     color: l.color,
@@ -554,8 +559,23 @@ struct StationPickerSheet: View {
             if let i = args.firstIndex(of: "-pickerQuery"), i + 1 < args.count {
                 query = args[i + 1]
             }
+            if let i = args.firstIndex(of: "-pickerLine"), i + 1 < args.count {
+                lineFilter = args[i + 1]
+            }
             #endif
         }
+    }
+
+    /// 列表左侧主药丸：按线路筛选时优先显示被筛选线路的车站编号，右侧再列出换乘线路
+    private func primaryLine(for it: StationEntry) -> StationLine? {
+        if lineFilter != "all" {
+            if let hit = it.lines.first(where: { $0.routeId == lineFilter }) { return hit }
+            // 支线（3z / 14z）与其他线路共站时，按所属线路家族（3 / 14）匹配主药丸
+            if let r = TransitData.shared.routeById[lineFilter],
+               let hit = it.lines.first(where: { $0.id == r.line }) { return hit }
+            if let hit = it.lines.first(where: { $0.id == lineFilter }) { return hit }
+        }
+        return it.lines.first
     }
 
     private func lineChip(_ title: String, id: String, d: TransitData) -> some View {

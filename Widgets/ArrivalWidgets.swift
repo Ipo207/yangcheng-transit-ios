@@ -323,7 +323,7 @@ struct LineBadgeView: View {
     }
 }
 
-// MARK: - 小组件 / 灵动岛内的广州地铁「药丸」车站编号（线路号｜官方站号，线路色填充 + 对比色文字）
+// MARK: - 小组件 / 灵动岛内的广州地铁「药丸」车站编号（线路号｜官方站号，白底 + 线路色描边与竖线 + 深色文字）
 
 struct AttributeStationPill: View {
     let attrs: ArrivalActivityAttributes
@@ -342,7 +342,7 @@ struct WidgetStationPill: View {
     var fgHex: String = "#111111"
     var height: CGFloat = 24
 
-    private var ink: Color { Color(hex: fgHex) }
+    private var ink: Color { Color(hex: "#1A1A1A") }
     private var tint: Color { Color(hex: colorHex) }
 
     private var badgeFont: CGFloat {
@@ -364,21 +364,21 @@ struct WidgetStationPill: View {
                 .padding(.trailing, height * (code.isEmpty ? 0.32 : 0.12))
             if !code.isEmpty {
                 Rectangle()
-                    .fill(ink.opacity(0.9))
-                    .frame(width: max(1.1, height * 0.055), height: height * 0.54)
+                    .fill(tint)
+                    .frame(width: max(1.5, height * 0.075), height: height * 0.62)
                 Text(code)
                     .font(.system(size: codeFont, weight: .heavy))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .padding(.leading, height * 0.15)
-                    .padding(.trailing, height * (code.count >= 4 ? 0.2 : 0.27))
+                    .padding(.leading, height * 0.16)
+                    .padding(.trailing, height * (code.count >= 4 ? 0.22 : 0.28))
             }
         }
         .foregroundStyle(ink)
         .frame(height: height)
         .fixedSize(horizontal: true, vertical: false)
-        .background(Capsule().fill(tint))
-        .overlay(Capsule().strokeBorder(ink.opacity(0.22), lineWidth: max(1, height * 0.05)))
+        .background(Capsule().fill(Color.white))
+        .overlay(Capsule().strokeBorder(tint, lineWidth: max(1.8, height * 0.095)))
     }
 }
