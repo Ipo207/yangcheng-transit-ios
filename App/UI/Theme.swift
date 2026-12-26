@@ -150,16 +150,27 @@ struct MetroSignBadge: View {
         return nil
     }
 
-    private var assetName: String? {
+    private static let badgeCache = NSCache<NSString, UIImage>()
+
+    private static func loadBadge(_ key: String) -> UIImage? {
+        let cacheKey = key as NSString
+        if let cached = badgeCache.object(forKey: cacheKey) { return cached }
+        let name = "MetroSign_\(key)"
+        guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
+              let image = UIImage(contentsOfFile: url.path) else { return nil }
+        badgeCache.setObject(image, forKey: cacheKey)
+        return image
+    }
+
+    private var badgeImage: UIImage? {
         guard let key = assetKey else { return nil }
-        let candidate = "MetroSign_\(key)"
-        return UIImage(named: candidate) == nil ? nil : candidate
+        return Self.loadBadge(key)
     }
 
     var body: some View {
         Group {
-            if let assetName {
-                Image(assetName)
+            if let badgeImage {
+                Image(uiImage: badgeImage)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
