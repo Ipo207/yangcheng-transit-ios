@@ -33,6 +33,7 @@ rm -rf build Payload "$OUT_DIR"
 set +e
 xcodebuild \
   -project "${APP_NAME}.xcodeproj" \
+  -jobs 1 \
   -scheme "${APP_NAME}" \
   -configuration Release \
   -sdk iphoneos \
