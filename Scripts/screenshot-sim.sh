@@ -116,7 +116,6 @@ echo "==> [$(date +%H:%M:%S)] build for simulator (Debug)"
 rm -rf build_sim
 set +e
 run_to 900 xcodebuild \
-  -jobs 1 \
   -project "${APP_NAME}.xcodeproj" \
   -scheme "${APP_NAME}" \
   -configuration Debug \

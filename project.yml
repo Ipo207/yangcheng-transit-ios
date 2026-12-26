@@ -72,6 +72,7 @@ targets:
           - express.json
           - bus.json
           - chime.wav
+          - metro_badges.json
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ipo207.yangchengtransit.widgets

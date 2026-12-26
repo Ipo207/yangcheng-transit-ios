@@ -150,21 +150,24 @@ struct MetroSignBadge: View {
         return nil
     }
 
-    private static let badgeCache = NSCache<NSString, UIImage>()
-
-    private static func loadBadge(_ key: String) -> UIImage? {
-        let cacheKey = key as NSString
-        if let cached = badgeCache.object(forKey: cacheKey) { return cached }
-        let name = "MetroSign_\(key)"
-        guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
-              let image = UIImage(contentsOfFile: url.path) else { return nil }
-        badgeCache.setObject(image, forKey: cacheKey)
-        return image
-    }
+    /// 牌面 PNG 以 Base64 打包在 metro_badges.json 中，运行时一次解码并缓存，
+/// 避免 Xcode 26.3 的 actool / copypng 在处理新 PNG 资源时崩溃。
+    private static let badgeImages: [String: UIImage] = {
+        guard let url = Bundle.main.url(forResource: "metro_badges", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let payload = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+        var result: [String: UIImage] = [:]
+        for (key, base64) in payload {
+            if let raw = Data(base64Encoded: base64), let image = UIImage(data: raw) {
+                result[key] = image
+            }
+        }
+        return result
+    }()
 
     private var badgeImage: UIImage? {
         guard let key = assetKey else { return nil }
-        return Self.loadBadge(key)
+        return Self.badgeImages[key]
     }
 
     var body: some View {
