@@ -419,6 +419,8 @@ struct LegCard: View {
 // MARK: - 站点选择抽屉
 
 struct StationPickerSheet: View {
+    /// 标题：默认按起点/终点显示；出发规划选站时传入自定义标题
+    var heading: String? = nil
     let isFrom: Bool
     let other: String
     let onPick: (String) -> Void
@@ -434,7 +436,7 @@ struct StationPickerSheet: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(isFrom ? "选择起点" : "选择终点")
+                    Text(heading ?? (isFrom ? "选择起点" : "选择终点"))
                         .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(.white)
                     Text("仅列出已开通站点")
@@ -479,7 +481,7 @@ struct StationPickerSheet: View {
                     HStack(spacing: 7) {
                         lineChip("全部", id: "all", d: d)
                         ForEach(d.metro.routes) { r in
-                            lineChip(chipLabel(r), id: r.id, d: d)
+                            lineChip(r.name, id: r.id, d: d)
                         }
                     }
                     .padding(.vertical, 2)
@@ -509,7 +511,7 @@ struct StationPickerSheet: View {
                                                 code: d.stationCode(routeId: first.routeId, station: it.name),
                                                 height: 28
                                             )
-                                            .frame(width: 68, alignment: .leading)
+                                            .frame(minWidth: 74, alignment: .leading)
                                         }
                                         Text(it.name)
                                             .font(.system(size: 16, weight: .semibold))
@@ -545,12 +547,6 @@ struct StationPickerSheet: View {
             .padding(.horizontal, 18)
             .padding(.top, 18)
         }
-    }
-
-    private func chipLabel(_ r: MetroRoute) -> String {
-        if r.id == "3z" { return "3支" }
-        if r.id == "14z" { return "14支" }
-        return r.badge
     }
 
     private func lineChip(_ title: String, id: String, d: TransitData) -> some View {

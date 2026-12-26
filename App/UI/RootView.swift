@@ -94,6 +94,16 @@ struct RootView: View {
         if let st = value(after: "-liveStation") {
             LaunchStationCoordinator.shared.debugStart(station: st)
         }
+        // 仅 Debug：预置出发规划，例如 -departure "5,淘金,0,08:10"
+        if let dep = value(after: "-departure") {
+            let parts = dep.components(separatedBy: ",")
+            if parts.count == 4 {
+                let hm = parts[3].components(separatedBy: ":")
+                if let d = Int(parts[2]), hm.count == 2, let h = Int(hm[0]), let m = Int(hm[1]) {
+                    DeparturePlanStore.shared.plan = DeparturePlan(routeId: parts[0], station: parts[1], dir: d, hour: h, minute: m)
+                }
+            }
+        }
         #endif
     }
 }

@@ -26,13 +26,8 @@ struct ArrivalLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    LineBadgeView(
-                        text: context.attributes.lineBadge,
-                        colorHex: context.attributes.lineColorHex,
-                        fgHex: context.attributes.lineFgHex,
-                        size: 26
-                    )
-                    .padding(.leading, 4)
+                    AttributeStationPill(attrs: context.attributes, height: 26)
+                        .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if context.state.isDual {
@@ -88,12 +83,7 @@ struct ArrivalLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                LineBadgeView(
-                    text: context.attributes.lineBadge,
-                    colorHex: context.attributes.lineColorHex,
-                    fgHex: context.attributes.lineFgHex,
-                    size: 22
-                )
+                AttributeStationPill(attrs: context.attributes, height: 22)
             } compactTrailing: {
                 if context.state.isDual {
                     DirCountdownText(dir: context.state.primaryDir, size: 12, minScale: 0.65)
@@ -105,12 +95,7 @@ struct ArrivalLiveActivity: Widget {
                         .frame(maxWidth: 62)
                 }
             } minimal: {
-                LineBadgeView(
-                    text: context.attributes.lineBadge,
-                    colorHex: context.attributes.lineColorHex,
-                    fgHex: context.attributes.lineFgHex,
-                    size: 22
-                )
+                AttributeStationPill(attrs: context.attributes, height: 22)
             }
         }
     }
@@ -124,12 +109,7 @@ struct LockScreenDualView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                LineBadgeView(
-                    text: context.attributes.lineBadge,
-                    colorHex: context.attributes.lineColorHex,
-                    fgHex: context.attributes.lineFgHex,
-                    size: 36
-                )
+                AttributeStationPill(attrs: context.attributes, height: 34)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(context.attributes.stationName)站 · 最近地铁站")
                         .font(.system(size: 15, weight: .bold))
@@ -240,12 +220,7 @@ struct LockScreenArrivalView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            LineBadgeView(
-                text: context.attributes.lineBadge,
-                colorHex: context.attributes.lineColorHex,
-                fgHex: context.attributes.lineFgHex,
-                size: 42
-            )
+            AttributeStationPill(attrs: context.attributes, height: 40)
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(context.attributes.lineName) · \(context.attributes.stationName)")
                     .font(.system(size: 14.5, weight: .bold))
@@ -345,5 +320,58 @@ struct LineBadgeView: View {
                 RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
                     .fill(Color(hex: colorHex))
             )
+    }
+}
+
+// MARK: - 小组件 / 灵动岛内的广州地铁「药丸」车站编号（线路号｜两位站号，白底黑边黑字）
+
+struct AttributeStationPill: View {
+    let attrs: ArrivalActivityAttributes
+    var height: CGFloat = 24
+
+    var body: some View {
+        let code = TransitData.shared.stationCode(routeId: attrs.lineId, station: attrs.stationName)
+        WidgetStationPill(badge: attrs.lineBadge, code: code, height: height)
+    }
+}
+
+struct WidgetStationPill: View {
+    let badge: String
+    let code: String
+    var height: CGFloat = 24
+
+    private var ink: Color { Color(hex: "#111111") }
+
+    private var badgeFont: CGFloat {
+        let c = badge.count
+        return height * (c >= 3 ? 0.38 : (c == 2 ? 0.44 : 0.52))
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(badge)
+                .font(.system(size: badgeFont, weight: .heavy))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .padding(.leading, height * (code.isEmpty ? 0.32 : 0.26))
+                .padding(.trailing, height * (code.isEmpty ? 0.32 : 0.12))
+            if !code.isEmpty {
+                Rectangle()
+                    .fill(ink)
+                    .frame(width: max(1.1, height * 0.055), height: height * 0.54)
+                Text(code)
+                    .font(.system(size: height * 0.48, weight: .heavy))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.leading, height * 0.15)
+                    .padding(.trailing, height * 0.27)
+            }
+        }
+        .foregroundStyle(ink)
+        .frame(height: height)
+        .fixedSize(horizontal: true, vertical: false)
+        .background(Capsule().fill(Color.white))
+        .overlay(Capsule().stroke(ink, lineWidth: max(1.3, height * 0.075)))
     }
 }

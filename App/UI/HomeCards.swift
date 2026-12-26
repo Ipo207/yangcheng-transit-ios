@@ -50,8 +50,14 @@ struct NearestStationCard: View {
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
-                                ForEach(Array(meta.lines.prefix(4))) { l in
-                                    LineBadge(text: l.badge, color: l.color, fg: l.fg, size: 22)
+                                ForEach(Array(meta.lines.prefix(3))) { l in
+                                    StationCodePill(
+                                        lineBadge: l.badge,
+                                        color: l.color,
+                                        fg: l.fg,
+                                        code: d.stationCode(routeId: l.routeId, station: st),
+                                        height: 22
+                                    )
                                 }
                             }
                         }
@@ -244,7 +250,13 @@ struct NextTrainCard: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            LineBadge(text: route.badge, color: route.color, fg: route.fg, size: 24)
+                            StationCodePill(
+                                lineBadge: route.badge,
+                                color: route.color,
+                                fg: route.fg,
+                                code: d.stationCode(routeId: t.routeId, station: t.station),
+                                height: 24
+                            )
                             Text(t.station)
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(.white)

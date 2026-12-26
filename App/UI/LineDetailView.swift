@@ -264,7 +264,16 @@ struct StationRow: View {
                 if !row.transfers.isEmpty || !row.tag.isEmpty {
                     HStack(spacing: 4) {
                         ForEach(row.transfers) { t in
-                            LineBadge(text: t.badge, color: t.color, fg: t.fg, size: 18)
+                            StationCodePill(
+                                lineBadge: t.badge,
+                                color: t.color,
+                                fg: t.fg,
+                                code: TransitData.shared.stationCode(
+                                    routeId: TransitData.shared.resolveTransferRoute(lineId: t.id, stationName: row.name),
+                                    station: row.name
+                                ),
+                                height: 20
+                            )
                         }
                         if !row.tag.isEmpty {
                             Pill(text: row.tag, style: row.tagType == "soon" ? .soon : .off)

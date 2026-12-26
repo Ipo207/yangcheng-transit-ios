@@ -371,6 +371,7 @@ struct TransferRow: View {
     let onPick: (LineRef) -> Void
 
     var body: some View {
+        let rd = TransitData.shared
         HStack(spacing: 8) {
             Text("换乘直达")
                 .font(.system(size: 12, weight: .semibold))
@@ -379,7 +380,13 @@ struct TransferRow: View {
                 Button {
                     onPick(t)
                 } label: {
-                    LineBadge(text: t.badge, color: t.color, fg: t.fg, size: 34)
+                    StationCodePill(
+                        lineBadge: t.badge,
+                        color: t.color,
+                        fg: t.fg,
+                        code: rd.stationCode(routeId: rd.resolveTransferRoute(lineId: t.id, stationName: stationName), station: stationName),
+                        height: 26
+                    )
                 }
                 .buttonStyle(PressableStyle())
             }

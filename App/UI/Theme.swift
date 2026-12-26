@@ -141,36 +141,36 @@ struct StationCodePill: View {
 
     private var lineFont: CGFloat {
         let c = lineBadge.count
-        let r: CGFloat = c >= 3 ? 0.40 : (c == 2 ? 0.46 : 0.56)
+        let r: CGFloat = c >= 3 ? 0.38 : (c == 2 ? 0.44 : 0.52)
         return height * r
     }
 
     var body: some View {
         HStack(spacing: 0) {
             Text(lineBadge)
-                .font(.system(size: lineFont, weight: .heavy, design: .rounded))
+                .font(.system(size: lineFont, weight: .heavy, design: .default))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .padding(.leading, height * (code.isEmpty ? 0.34 : 0.28))
-                .padding(.trailing, height * (code.isEmpty ? 0.34 : 0.14))
+                .padding(.leading, height * (code.isEmpty ? 0.32 : 0.26))
+                .padding(.trailing, height * (code.isEmpty ? 0.32 : 0.12))
             if !code.isEmpty {
                 Rectangle()
-                    .fill(ink.opacity(0.5))
-                    .frame(width: 1, height: height * 0.46)
+                    .fill(ink)
+                    .frame(width: max(1.1, height * 0.055), height: height * 0.54)
                 Text(code)
-                    .font(.system(size: height * 0.5, weight: .heavy, design: .rounded))
+                    .font(.system(size: height * 0.48, weight: .heavy, design: .default))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .padding(.leading, height * 0.16)
-                    .padding(.trailing, height * 0.30)
+                    .padding(.leading, height * 0.15)
+                    .padding(.trailing, height * 0.27)
             }
         }
         .foregroundStyle(ink)
         .frame(height: height)
         .fixedSize(horizontal: true, vertical: false)
         .background(Capsule().fill(Color.white))
-        .overlay(Capsule().stroke(ink, lineWidth: max(1.2, height * 0.07)))
+        .overlay(Capsule().stroke(ink, lineWidth: max(1.3, height * 0.075)))
     }
 }
 

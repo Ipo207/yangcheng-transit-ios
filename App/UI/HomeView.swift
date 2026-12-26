@@ -16,6 +16,7 @@ struct HomeView: View {
                     HeroHeader()
 
                     NearestStationCard(app: app)
+                    DeparturePlanCard(app: app)
                     NextTrainCard(app: app, favs: favs)
                     WeatherCard(weather: weather)
 
@@ -377,7 +378,7 @@ struct AboutSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("数据说明").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
-                    Text("羊城出行 · iOS 原生版 v1.8.0（SwiftUI + MapKit + 腾讯街景 + ActivityKit + WidgetKit）")
+                    Text("羊城出行 · iOS 原生版 v1.9.0（SwiftUI + MapKit + 腾讯街景 + ActivityKit + WidgetKit）")
                         .font(.system(size: 12.5))
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -385,6 +386,7 @@ struct AboutSheet: View {
                 AboutRow(label: "覆盖范围", value: "\(stats.lines) 条地铁线 · \(stats.routes) 条运行路径 · \(stats.stations) 座已开通车站\n\(d.busData.lines.count) 条公交线路（\(d.busData.updated)）")
                 AboutRow(label: "到站时间", value: "地铁：根据首末班车、行车间隔与站间运行时间离线推算，不是列车实时位置；公交：线路详情页每站右侧显示实时到站（分钟 / 即将到站 / 预计发车），附近公交站可查看站台各线路实时到站，每 15 秒自动刷新，数据来自车来了公开接口，仅供参考。")
                 AboutRow(label: "最近地铁站", value: "首页最上方自动定位并显示最近地铁站：距你多少米 / 公里、该站两个方向的到站倒计时（整圈收缩 + 秒针旋转 + 数字逐秒滚动动画），点「导航去这里」直接用 Apple 地图步行导航到该站。")
+                AboutRow(label: "出发规划", value: "在首页「出发规划」里预约几点出门、选择车站与方向：到了预约时刻，卡片会显示那一刻最近一班列车几点到站、出门后要等几分钟，以及后两班时间；今天的时间已过会自动顺延到明天，已收车时提示首班时间。按离线时刻表推算，不是列车实时位置。")
                 AboutRow(label: "到站提示音", value: "首页最近地铁站或「下一班」两个方向中任一方向剩余 30 秒内时，播放内置「叮咚」提示音并伴随触感反馈，每班车只响一次。")
                 chimeToggleRow
                 AboutRow(label: "灵动岛", value: "打开 App 时先申请定位，按当前位置找到最近地铁站，自动在灵动岛 / 锁屏显示该站两个方向的到达剩余时间（含后两班 / 首班时间、距你多远），前台每 20 秒刷新一次；也可在站点详情页手动为单个方向开启倒计时。")
@@ -396,7 +398,7 @@ struct AboutSheet: View {
                 AboutRow(label: "地图坐标", value: "地铁站点坐标改为高德地图公开地铁数据（GCJ-02，与 Apple 地图中国大陆底图同源，316 站直接使用），预留的 17 座未开通站用 OpenStreetMap WGS-84 → GCJ-02 纠偏；出入口仍为 OSM 坐标并做纠偏；定位得到的用户坐标同样先转 GCJ-02 再与站点算距离，站点标记、线路折线与出口都不再偏移。换乘规划按坐标估算里程与票价（广州地铁按里程计价，羊城通 / 乘车码 9.5 折）。")
                 AboutRow(label: "苹果官方 API", value: "SwiftUI + Liquid Glass（iOS 26 glassEffect 卡片 / 玻璃按钮 / 系统悬浮标签栏）· MapKit（Apple 地图站点检索、折线、站点导航与步行路线）· CoreLocation（定位）· ActivityKit（灵动岛 / 锁屏倒计时）· WidgetKit（主屏小组件）· AVFoundation（到站提示音）")
                 AboutRow(label: "公开数据接口", value: "地铁站点坐标：高德地图公开地铁数据（map.amap.com 地铁 JSON，免密钥）；公交线路与实时到站：车来了（chelaile）公开 H5 接口（cityId=040，免密钥）；天气：Open-Meteo；出口街景：腾讯地图街景静态图 API（腾讯位置服务 Key）；出口坐标底图数据：OpenStreetMap（Overpass）。")
-                AboutRow(label: "关于本版", value: "v1.8.0：① 首页最上方新增「最近地铁站」卡片：定位后显示距离、两个方向的到站倒计时，带「导航去这里」Apple 地图步行导航；② 新增列车快到达提示音（剩余 30 秒内「叮咚」一声 + 触感，可在下方开关）；③ 广州地铁「药丸」标识改为官方配色（白底黑描边黑字）；④ 地图站点改用高德公开地铁数据 GCJ-02 坐标（修正站点与隧道折线偏移）；⑤ 倒计时整体动画：圆环逐帧平滑收缩 + 秒针逐帧旋转 + 数字逐秒滚动 + 冒号呼吸闪烁 + 最后 10 秒脉冲发光。\nv1.7.0：修复地图站点偏移（WGS-84 → GCJ-02 纠偏）；地图新增列车运行状态（实时列车图标 + 双方向在线列车数与运行区间）；地图新增「全市」全网地图；换乘选站页换成广州地铁「药丸」车站编号标识。\nv1.6.0：① 修复出口街景加载 —— Apple 街景不覆盖中国大陆，改用腾讯地图街景（App 内粘贴一次免费 Key 即可，支持北 / 东 / 南 / 西四向与左右转动，自动缓存）；② 打开 App 先定位，按最近地铁站自动上灵动岛 / 锁屏，同时显示两个方向的到达剩余时间，前台每 20 秒刷新；③ 灵动岛紧凑态显示较快方向的倒计时，展开态与锁屏卡片显示双方向 + 后两班 / 首班时间。")
+                AboutRow(label: "关于本版", value: "v1.9.0：① 新增「出发规划」：在首页预约几点出门（选车站、方向、时/分），卡片实时显示那一刻到站的列车时刻、出门后等待分钟数与后两班；今天已过自动算明天，收车时提示首班；② 修复药丸标识：线路筛选胶囊不再重复显示「1 1」，改为「药丸 + 线路名」，药丸字体 / 边框 / 竖线按官方站牌重绘，首页最近地铁站、下一班、换乘直达、线路站表里的换乘线路都统一为广州地铁药丸编号；③ 灵动岛紧凑态 / 展开态 / 最小态与锁屏卡片左侧线路方块全部换成药丸车站编号（白底黑边，如 5|03 淘金）。\nv1.8.0：① 首页最上方新增「最近地铁站」卡片：定位后显示距离、两个方向的到站倒计时，带「导航去这里」Apple 地图步行导航；② 新增列车快到达提示音（剩余 30 秒内「叮咚」一声 + 触感，可在下方开关）；③ 广州地铁「药丸」标识改为官方配色（白底黑描边黑字）；④ 地图站点改用高德公开地铁数据 GCJ-02 坐标（修正站点与隧道折线偏移）；⑤ 倒计时整体动画：圆环逐帧平滑收缩 + 秒针逐帧旋转 + 数字逐秒滚动 + 冒号呼吸闪烁 + 最后 10 秒脉冲发光。\nv1.7.0：修复地图站点偏移（WGS-84 → GCJ-02 纠偏）；地图新增列车运行状态（实时列车图标 + 双方向在线列车数与运行区间）；地图新增「全市」全网地图；换乘选站页换成广州地铁「药丸」车站编号标识。\nv1.6.0：① 修复出口街景加载 —— Apple 街景不覆盖中国大陆，改用腾讯地图街景（App 内粘贴一次免费 Key 即可，支持北 / 东 / 南 / 西四向与左右转动，自动缓存）；② 打开 App 先定位，按最近地铁站自动上灵动岛 / 锁屏，同时显示两个方向的到达剩余时间，前台每 20 秒刷新；③ 灵动岛紧凑态显示较快方向的倒计时，展开态与锁屏卡片显示双方向 + 后两班 / 首班时间。")
                 AboutRow(label: "开源地址", value: "GitHub · Ipo207/yangcheng-transit-ios")
             }
             .padding(20)

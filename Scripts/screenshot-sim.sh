@@ -183,6 +183,8 @@ shoot 14-busnearby -tab bus -nearbyBus
 shoot 15-live -liveStation "淘金"
 shoot 16-allmap -map all
 shoot 17-pills -tab plan -openPicker
+shoot 18-departure -departure "5,淘金,0,08:10"
+shoot 19-departure-sheet -departure "5,淘金,0,08:10" -openDeparture
 
 ls -lh "$OUT_DIR"
 
