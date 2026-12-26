@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.10.1 · iOS 原生版（未签名 IPA）。本版更新：① 广州地铁「药丸」改为官方站牌样式：白底胶囊 + 线路色粗描边 + 深色文字 + 线路色竖线（如 11 号线金黄色描边、3 号线橙色描边、5 号线红色描边、8 号线青色描边），选站页、首页最近地铁站 / 下一班、线路站表换乘、站点详情直达、出发规划与灵动岛 / 锁屏全部同步；② 选站页按线路筛选时，左侧主药丸固定显示当前筛选线路的车站编号，右侧显示其余换乘线路编号（如 11 号线筛选下：员村 11|03｜换乘 5|16，华师 11|06｜换乘 3|14，广州东站 11|08｜换乘 1|16、3|18）。保留 v1.10.0 广州地铁官方车站编号修复（客村 3|08 / 8|23 等）、v1.9.0 出发规划、v1.8.0 最近地铁站卡片 / 到站提示音 / 倒计时整体动画、v1.7.0 列车运行状态 / 全市地图、v1.6.0 腾讯街景与启动定位双方向灵动岛。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
-          if gh release view v1.10.1 >/dev/null 2>&1; then
-            gh release edit v1.10.1 --title "羊城出行 v1.10.1（iOS 原生 · 官方站牌药丸 · 筛选线路主编号 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.10.2 · iOS 原生版（未签名 IPA）。本版更新：公交线路详情页瘦身重做 —— 去掉顶部重复的线路名与装饰性假巴士轨道动画，四个信息胶囊合并为一行小字（首班 · 末班 · 票价），实时到站状态与刷新按钮并入列表标题行，站点列表去掉多余序号、改用细线小圆点 + 行间分隔线，整体更紧凑清爽。保留 v1.10.1 官方站牌药丸（白底 + 线路色描边 + 深色字）与筛选线路优先主编号、v1.10.0 广州地铁官方车站编号（客村 3|08 / 8|23 等）。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
+          if gh release view v1.10.2 >/dev/null 2>&1; then
+            gh release edit v1.10.2 --title "羊城出行 v1.10.2（iOS 原生 · 公交详情页精简改版 · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.10.1 --title "羊城出行 v1.10.1（iOS 原生 · 官方站牌药丸 · 筛选线路主编号 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.10.2 --title "羊城出行 v1.10.2（iOS 原生 · 公交详情页精简改版 · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.10.1 "$IPA" --clobber
+          gh release upload v1.10.2 "$IPA" --clobber
 
   screenshots:
     runs-on: macos-15

@@ -7,8 +7,13 @@
 ## 下载 IPA
 
 - Releases：<https://github.com/Ipo207/yangcheng-transit-ios/releases/latest>
-- 产物：`YangchengTransit-1.10.1-unsigned.ipa`（**未签名**）
+- 产物：`YangchengTransit-1.10.2-unsigned.ipa`（**未签名**）
 - 安装（自签）：Windows / Mac 用 **Sideloadly / AltStore / 爱思助手** 等，用你自己的 Apple ID 签名安装（免费账号 7 天需重签，付费开发者 1 年）；越狱 / TrollStore 设备可直接安装。
+
+## v1.10.2 更新
+
+- **公交线路详情页瘦身重做**：去掉导航栏里与卡片重复的线路小徽标和标题、去掉装饰性的假巴士轨道动画；原来的首班 / 末班 / 票价 / 站数四个胶囊合并成一行小字（首班 · 末班 · 票价）；实时到站状态与刷新按钮并入列表标题行（「共 31 站」+ 更新于时间 + 刷新图标）；站点列表去掉序号列，改用细线小圆点、行间细分隔线，行高从 56 降到 48，整体更紧凑清爽。
+- 版本 v1.10.2（build 13）。
 
 ## v1.10.1 更新
 

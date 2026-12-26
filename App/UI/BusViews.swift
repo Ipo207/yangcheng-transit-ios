@@ -244,41 +244,18 @@ struct BusDetailView: View {
         rt.bind(pairs)
     }
 
-    private var rtStatusText: String {
-        if let err = rt.errorText { return err }
-        if let t = rt.updatedAt { return "实时到站 · 更新于 \(BusTimeFmt.clock(t))" }
-        return rt.loading ? "正在获取实时到站…" : "实时到站准备中"
+    /// 方向切换用的短终点名（去掉括号补充说明，最多 7 字）
+    private func dirShortName(_ d: BusDir) -> String {
+        var s = d.to
+        if let r = s.range(of: "（") ?? s.range(of: "(") { s = String(s[..<r.lowerBound]) }
+        if s.count > 7 { s = String(s.prefix(7)) + "…" }
+        return s
     }
 
-    private var realtimeBar: some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(rt.errorText != nil ? Theme.amber : (rt.updatedAt != nil ? Theme.green : Theme.textTertiary))
-                .frame(width: 7, height: 7)
-            Text(rtStatusText)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(rt.errorText != nil ? Theme.amber : Theme.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 4)
-            Button {
-                Task { await rt.refreshOnce() }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .bold))
-                    Text(rt.loading ? "刷新中" : "刷新")
-                        .font(.system(size: 11.5, weight: .semibold))
-                }
-                .foregroundStyle(Color(hex: "#12a36d"))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Theme.card2))
-            }
-            .buttonStyle(PressableStyle())
-            .disabled(rt.loading)
-        }
-        .padding(.horizontal, 4)
+    private var rtShortStatus: String {
+        if let err = rt.errorText { return err }
+        if let t = rt.updatedAt { return "更新于 \(BusTimeFmt.clock(t))" }
+        return rt.loading ? "获取中…" : "准备中"
     }
 
     private func content(line: BusLine) -> some View {
@@ -292,51 +269,24 @@ struct BusDetailView: View {
         return ZStack {
             AuroraBackground()
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    busHero(line: line, dir: dir, dirs: dirs, safeIdx: safeIdx, loop: loop)
-
-                    realtimeBar
-
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("站点与实时到站")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Theme.textSecondary)
-                        Spacer()
-                        Text(loop ? "环线循环运行 · 共 \(dir.stops.count) 站" : "共 \(dir.stops.count) 站")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(Theme.textTertiary)
-                    }
-                    .padding(.horizontal, 4)
-
-                    VStack(spacing: 0) {
-                        ForEach(Array(dir.stops.enumerated()), id: \.offset) { i, name in
-                            BusStopRow(
-                                index: i,
-                                name: name,
-                                isFirst: i == 0,
-                                isLast: i == dir.stops.count - 1,
-                                loop: loop,
-                                eta: rt.etas["\(lid)#\(i + 1)"],
-                                hasRealtime: !lid.isEmpty,
-                                loading: rt.loading
-                            )
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    .glassCard(corner: 28, tint: Color(hex: "#12a36d"), radius: 16)
-
-                    Text("到站时间实时查询自车来了公开接口，每 15 秒自动刷新；首末班、票价来自离线线路库，发车时刻以现场为准。")
-                        .font(.system(size: 12))
+                VStack(alignment: .leading, spacing: 12) {
+                    busHeader(line: line, dir: dir, dirs: dirs, safeIdx: safeIdx, loop: loop)
+                    listHeader(dir: dir, loop: loop)
+                    stationList(dir: dir, lid: lid, loop: loop)
+                    Text("实时到站来自车来了公开接口，每 15 秒自动刷新；首末班与票价来自离线线路库。")
+                        .font(.system(size: 11.5))
                         .foregroundStyle(Theme.textTertiary)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 8)
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 4)
+                .padding(.top, 2)
             }
             .scrollIndicators(.hidden)
             .safeAreaInset(edge: .top) {
                 GlassNavBar(
-                    title: line.name,
-                    badge: { LineBadge(text: busBadgeText(line.id), color: "#12a36d", fg: "#ffffff", size: 24) },
+                    title: "",
+                    badge: { EmptyView() },
                     right: {
                         Button {
                             favs.toggleFav(FavEntry(routeId: line.id, name: line.name, type: "bus", badge: line.id, color: "#12a36d", fg: "#ffffff"))
@@ -365,31 +315,35 @@ struct BusDetailView: View {
         }
     }
 
-    private func busHero(line: BusLine, dir: BusDir, dirs: [BusDir], safeIdx: Int, loop: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                LineBadge(text: busBadgeText(line.id), color: "#12a36d", fg: "#ffffff", size: 62)
-                VStack(alignment: .leading, spacing: 4) {
+    private func busHeader(line: BusLine, dir: BusDir, dirs: [BusDir], safeIdx: Int, loop: Bool) -> some View {
+        var metas: [String] = []
+        if !dir.first.isEmpty { metas.append("首班 \(dir.first)") }
+        if !dir.last.isEmpty { metas.append("末班 \(dir.last)") }
+        if let p = dir.price, !p.isEmpty { metas.append("票价 \(p)") }
+        let items: [String] = dirs.prefix(2).enumerated().map { i, dd in
+            "\(i == 0 ? "去程" : "回程") 往\(dirShortName(dd))"
+        }
+        return VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 12) {
+                LineBadge(text: busBadgeText(line.id), color: "#12a36d", fg: "#ffffff", size: 46)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(line.name)
-                        .font(.system(size: 27, weight: .bold))
+                        .font(.system(size: 23, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        .minimumScaleFactor(0.7)
                     Text(loop ? "环线 · \(dir.from)" : "\(dir.from) → \(dir.to)")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
                 }
                 Spacer(minLength: 0)
             }
 
             if dirs.count > 1 {
                 GlassSegmented(
-                    items: [
-                        "去程 · 往\(shortStop(dirs[0].to))",
-                        "回程 · 往\(shortStop(dirs.count > 1 ? dirs[1].to : dirs[0].to))"
-                    ],
+                    items: items,
                     index: Binding(
                         get: { safeIdx },
                         set: { v in
@@ -401,83 +355,88 @@ struct BusDetailView: View {
 
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let st = ScheduleEngine.busStatus(dir, now: context.date)
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     LiveDot(kind: st.kind)
                     Text(st.text)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(st.kind == "off" ? Theme.textSecondary : Color.white.opacity(0.9))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Spacer(minLength: 0)
+                        .minimumScaleFactor(0.72)
                 }
             }
 
-            BusTrackView(active: isBusRunning(dir))
-                .frame(height: 42)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    if !dir.first.isEmpty { MetaChip(text: "首车 \(dir.first)") }
-                    if !dir.last.isEmpty { MetaChip(text: "末车 \(dir.last)") }
-                    if let p = dir.price, !p.isEmpty { MetaChip(text: "票价 \(p)") }
-                    MetaChip(text: "共 \(dir.stops.count) 站")
-                    if loop { MetaChip(text: "环线循环") }
-                }
+            if !metas.isEmpty {
+                Text(metas.joined(separator: "  ·  "))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
         }
-        .padding(16)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(corner: 28, tint: Color(hex: "#12a36d"), radius: 18)
+        .glassCard(corner: 26, tint: Color(hex: "#12a36d"), radius: 18)
     }
 
-    private func isBusRunning(_ dir: BusDir) -> Bool {
-        let st = ScheduleEngine.busStatus(dir)
-        return st.kind != "off"
-    }
-}
-
-struct BusTrackView: View {
-    let active: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var glide = false
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let y = h * 0.62
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Theme.card2)
-                    .frame(height: 4)
-                    .offset(y: y)
-                Capsule()
-                    .fill(LinearGradient(colors: [Color(hex: "#12a36d").opacity(0.8), Color(hex: "#34d399").opacity(0.9)], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: w * 0.55, height: 4)
-                    .offset(y: y)
-                Image(systemName: "bus.fill")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(active ? Color.white : Color.white.opacity(0.35))
-                    .padding(6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(active ? Color(hex: "#12a36d") : Color.white.opacity(0.16))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.6)
-                    )
-                    .offset(x: glide ? w - 44 : 0, y: y - 21)
-                    .animation(
-                        active && !reduceMotion
-                            ? .easeInOut(duration: 2.4).repeatForever(autoreverses: true)
-                            : .default,
-                        value: glide
-                    )
+    private func listHeader(dir: BusDir, loop: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text("共 \(dir.stops.count) 站")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+            if loop {
+                Text("环线")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Theme.textTertiary)
             }
-            .frame(width: w, height: h, alignment: .leading)
+            Spacer(minLength: 6)
+            Circle()
+                .fill(rt.errorText != nil ? Theme.amber : (rt.updatedAt != nil ? Theme.green : Theme.textTertiary))
+                .frame(width: 6, height: 6)
+            Text(rtShortStatus)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(rt.errorText != nil ? Theme.amber : Theme.textTertiary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Button {
+                Task { await rt.refreshOnce() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color(hex: "#12a36d"))
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(Theme.card2))
+            }
+            .buttonStyle(PressableStyle())
+            .disabled(rt.loading)
         }
-        .onAppear { glide = true }
+        .padding(.horizontal, 4)
+        .padding(.top, 2)
+    }
+
+    private func stationList(dir: BusDir, lid: String, loop: Bool) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(dir.stops.enumerated()), id: \.offset) { i, name in
+                BusStopRow(
+                    index: i,
+                    name: name,
+                    isFirst: i == 0,
+                    isLast: i == dir.stops.count - 1,
+                    loop: loop,
+                    eta: rt.etas["\(lid)#\(i + 1)"],
+                    hasRealtime: !lid.isEmpty,
+                    loading: rt.loading
+                )
+                if i < dir.stops.count - 1 {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.06))
+                        .frame(height: 0.5)
+                        .padding(.leading, 36)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+        .glassCard(corner: 24, tint: Color(hex: "#12a36d"), radius: 16)
     }
 }
 
@@ -492,33 +451,25 @@ struct BusStopRow: View {
     var loading: Bool = false
 
     var body: some View {
-        let lineColor = Color(hex: "#12a36d").opacity(0.55)
-        HStack(alignment: .center, spacing: 6) {
+        let green = Color(hex: "#12a36d")
+        HStack(alignment: .center, spacing: 8) {
             VStack(spacing: 0) {
                 Rectangle()
-                    .fill(lineColor)
-                    .frame(width: 3, height: 12)
-                    .opacity(index == 0 ? 0 : 1)
+                    .fill(green.opacity(isFirst ? 0 : 0.32))
+                    .frame(width: 2, height: 10)
                 Circle()
-                    .fill(isFirst || isLast ? Color(hex: "#12a36d") : Color(hex: "#12a36d").opacity(0.55))
-                    .frame(width: 11, height: 11)
-                    .overlay(Circle().stroke(Color.white.opacity(0.85), lineWidth: 1.6))
+                    .fill(green)
+                    .frame(width: isFirst || isLast ? 9 : 7, height: isFirst || isLast ? 9 : 7)
                 if isLast {
                     Spacer(minLength: 0)
                 } else {
                     Rectangle()
-                        .fill(lineColor)
-                        .frame(width: 3)
+                        .fill(green.opacity(0.32))
+                        .frame(width: 2)
                         .frame(maxHeight: .infinity)
                 }
             }
-            .frame(width: 14)
-
-            Text("\(index + 1)")
-                .font(.system(size: 12, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(Theme.textTertiary)
-                .frame(width: 24, alignment: .leading)
+            .frame(width: 12)
 
             Text(name)
                 .font(.system(size: 15, weight: .semibold))
@@ -535,8 +486,8 @@ struct BusStopRow: View {
                 if !loop && isLast { Pill(text: "终点站", style: .ring) }
             }
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 56)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 48)
     }
 }
 
