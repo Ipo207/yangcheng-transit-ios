@@ -19,6 +19,8 @@ struct MetroLine: Decodable, Identifiable {
 
 struct Station: Decodable {
     let name: String
+    /// 广州地铁官方车站编号（如 "08"、"23"；3 号线东延段为 "01-4" 这类带后缀编号）
+    let code: String?
     let open: String?
     let closed: Bool?
     let note: String?

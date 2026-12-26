@@ -127,22 +127,28 @@ struct LineBadge: View {
 }
 
 // MARK: - 广州地铁「药丸」标识（线路号｜车站编号，如 6|22 为长湴）
-/// 广州地铁官方样式：白底 + 黑色描边 + 黑色字，胶囊中间一条竖线分隔线路号与两位车站编号
+/// 广州地铁样式：线路色填充胶囊 + 线路对比色（fg）文字，中间一条竖线分隔线路号与官方车站编号
 
 struct StationCodePill: View {
     let lineBadge: String
     let color: String
     let fg: String
-    /// 两位车站编号（如 "22"）；为空时只显示线路号（线路筛选胶囊）
+    /// 官方车站编号（如 "22"、"08"、"01-4"）；为空时只显示线路号（线路筛选胶囊）
     var code: String = ""
     var height: CGFloat = 26
 
-    private var ink: Color { Color(hex: "#111111") }
+    private var tint: Color { Color(hex: color) }
+    private var ink: Color { Color(hex: fg) }
 
     private var lineFont: CGFloat {
         let c = lineBadge.count
         let r: CGFloat = c >= 3 ? 0.38 : (c == 2 ? 0.44 : 0.52)
         return height * r
+    }
+
+    /// 普通两位编号用大号数字；"01-4" 这类带后缀的编号适当缩小，保证药丸不臃肿
+    private var codeFont: CGFloat {
+        code.count >= 4 ? height * 0.37 : height * 0.48
     }
 
     var body: some View {
@@ -155,22 +161,22 @@ struct StationCodePill: View {
                 .padding(.trailing, height * (code.isEmpty ? 0.32 : 0.12))
             if !code.isEmpty {
                 Rectangle()
-                    .fill(ink)
+                    .fill(ink.opacity(0.9))
                     .frame(width: max(1.1, height * 0.055), height: height * 0.54)
                 Text(code)
-                    .font(.system(size: height * 0.48, weight: .heavy, design: .default))
+                    .font(.system(size: codeFont, weight: .heavy, design: .default))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .padding(.leading, height * 0.15)
-                    .padding(.trailing, height * 0.27)
+                    .padding(.trailing, height * (code.count >= 4 ? 0.2 : 0.27))
             }
         }
         .foregroundStyle(ink)
         .frame(height: height)
         .fixedSize(horizontal: true, vertical: false)
-        .background(Capsule().fill(Color.white))
-        .overlay(Capsule().stroke(ink, lineWidth: max(1.3, height * 0.075)))
+        .background(Capsule().fill(tint))
+        .overlay(Capsule().strokeBorder(ink.opacity(0.22), lineWidth: max(1, height * 0.05)))
     }
 }
 

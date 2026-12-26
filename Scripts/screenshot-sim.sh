@@ -185,6 +185,7 @@ shoot 16-allmap -map all
 shoot 17-pills -tab plan -openPicker
 shoot 18-departure -departure "5,淘金,0,08:10"
 shoot 19-departure-sheet -departure "5,淘金,0,08:10" -openDeparture
+shoot 20-pills-kecun -tab plan -openPicker -pickerQuery "客村"
 
 ls -lh "$OUT_DIR"
 

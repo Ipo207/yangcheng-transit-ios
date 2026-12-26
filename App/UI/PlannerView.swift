@@ -547,6 +547,15 @@ struct StationPickerSheet: View {
             .padding(.horizontal, 18)
             .padding(.top, 18)
         }
+        .onAppear {
+            #if DEBUG
+            // 仅 Debug：供 CI 模拟器截图时直接带搜索词（-pickerQuery 客村）
+            let args = ProcessInfo.processInfo.arguments
+            if let i = args.firstIndex(of: "-pickerQuery"), i + 1 < args.count {
+                query = args[i + 1]
+            }
+            #endif
+        }
     }
 
     private func lineChip(_ title: String, id: String, d: TransitData) -> some View {

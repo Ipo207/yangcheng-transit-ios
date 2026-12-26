@@ -323,7 +323,7 @@ struct LineBadgeView: View {
     }
 }
 
-// MARK: - 小组件 / 灵动岛内的广州地铁「药丸」车站编号（线路号｜两位站号，白底黑边黑字）
+// MARK: - 小组件 / 灵动岛内的广州地铁「药丸」车站编号（线路号｜官方站号，线路色填充 + 对比色文字）
 
 struct AttributeStationPill: View {
     let attrs: ArrivalActivityAttributes
@@ -331,20 +331,27 @@ struct AttributeStationPill: View {
 
     var body: some View {
         let code = TransitData.shared.stationCode(routeId: attrs.lineId, station: attrs.stationName)
-        WidgetStationPill(badge: attrs.lineBadge, code: code, height: height)
+        WidgetStationPill(badge: attrs.lineBadge, code: code, colorHex: attrs.lineColorHex, fgHex: attrs.lineFgHex, height: height)
     }
 }
 
 struct WidgetStationPill: View {
     let badge: String
     let code: String
+    var colorHex: String = "#e89e47"
+    var fgHex: String = "#111111"
     var height: CGFloat = 24
 
-    private var ink: Color { Color(hex: "#111111") }
+    private var ink: Color { Color(hex: fgHex) }
+    private var tint: Color { Color(hex: colorHex) }
 
     private var badgeFont: CGFloat {
         let c = badge.count
         return height * (c >= 3 ? 0.38 : (c == 2 ? 0.44 : 0.52))
+    }
+
+    private var codeFont: CGFloat {
+        code.count >= 4 ? height * 0.37 : height * 0.48
     }
 
     var body: some View {
@@ -357,21 +364,21 @@ struct WidgetStationPill: View {
                 .padding(.trailing, height * (code.isEmpty ? 0.32 : 0.12))
             if !code.isEmpty {
                 Rectangle()
-                    .fill(ink)
+                    .fill(ink.opacity(0.9))
                     .frame(width: max(1.1, height * 0.055), height: height * 0.54)
                 Text(code)
-                    .font(.system(size: height * 0.48, weight: .heavy))
+                    .font(.system(size: codeFont, weight: .heavy))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .padding(.leading, height * 0.15)
-                    .padding(.trailing, height * 0.27)
+                    .padding(.trailing, height * (code.count >= 4 ? 0.2 : 0.27))
             }
         }
         .foregroundStyle(ink)
         .frame(height: height)
         .fixedSize(horizontal: true, vertical: false)
-        .background(Capsule().fill(Color.white))
-        .overlay(Capsule().stroke(ink, lineWidth: max(1.3, height * 0.075)))
+        .background(Capsule().fill(tint))
+        .overlay(Capsule().strokeBorder(ink.opacity(0.22), lineWidth: max(1, height * 0.05)))
     }
 }

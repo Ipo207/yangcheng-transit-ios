@@ -350,9 +350,11 @@ final class TransitData {
         stationDirectory.first { $0.name == name }
     }
 
-    /// 广州地铁车站编号：该站在所属线路上的序号，两位数字（如 1 号线西塱为 "01"，6 号线长湴为 "22"）
+    /// 广州地铁官方车站编号（如 1 号线西塱为 "01"，3 号线客村为 "08"，6 号线长湴为 "22"）
+    /// 直接读取 metro.json 中每站的官方编号（3 号线支线/14 号线支线共用主线编号体系）；资源缺失时回退为站序
     func stationCode(routeId: String, station: String) -> String {
         guard let r = routeById[routeId], let idx = r.stations.firstIndex(where: { $0.name == station }) else { return "" }
+        if let c = r.stations[idx].code, !c.isEmpty { return c }
         return String(format: "%02d", idx + 1)
     }
 
