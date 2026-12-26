@@ -28,7 +28,7 @@ struct StationSheetView: View {
                index >= 0, index < route.stations.count {
                 sheetContent(route: route)
             } else {
-                Text("站点不存在").foregroundStyle(.white)
+                Text("站点不存在").foregroundStyle(Theme.textPrimary)
             }
         }
     }
@@ -60,7 +60,7 @@ struct StationSheetView: View {
                                 .foregroundStyle(Theme.textSecondary)
                             Text(row.name)
                                 .font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.textPrimary)
                         }
                         Spacer(minLength: 8)
                         Button {
@@ -163,7 +163,7 @@ struct ArrivalHeroCard: View {
             if !info.subText.isEmpty {
                 Text(info.subText)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.88))
+                    .foregroundStyle(Theme.textPrimary.opacity(0.88))
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -181,10 +181,10 @@ struct ArrivalHeroCard: View {
                         Text(t)
                             .font(.system(size: 13, weight: .bold))
                             .monospacedDigit()
-                            .foregroundStyle(i == 0 ? Theme.eta : Color.white.opacity(0.86))
+                            .foregroundStyle(i == 0 ? Theme.eta : Theme.textPrimary.opacity(0.86))
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
-                            .background(Capsule().fill(i == 0 ? Color(hex: "#12a36d").opacity(0.26) : Color.white.opacity(0.08)))
+                            .background(Capsule().fill(i == 0 ? Color(hex: "#12a36d").opacity(0.26) : Theme.softFill))
                     }
                 }
             } else if !info.clockText.isEmpty {
@@ -228,8 +228,8 @@ struct BigCountdownView: View {
             if info.status == "before" {
                 // 距首班车：整圈收缩 + 秒针旋转 + 数字滚动动画
                 HStack(alignment: .center, spacing: 12) {
-                    StopwatchRing(remaining: info.waitSec, size: 50, color: Color(hex: "#64D2FF"))
-                    CountdownTimerText(seconds: info.waitSec, size: 52, weight: .semibold, color: .white)
+                    StopwatchRing(remaining: info.waitSec, size: 50, color: Theme.cyan)
+                    CountdownTimerText(seconds: info.waitSec, size: 52, weight: .semibold, color: Theme.textPrimary)
                 }
             } else if info.status == "closed" || info.status != "run" {
                 Text(info.waitBig.isEmpty ? "暂无实时" : info.waitBig)
@@ -243,7 +243,7 @@ struct BigCountdownView: View {
             } else {
                 HStack(alignment: .center, spacing: 14) {
                     StopwatchRing(remaining: info.waitSec, size: 58, color: Theme.eta)
-                    CountdownTimerText(seconds: info.waitSec, size: 64, weight: .semibold, color: .white)
+                    CountdownTimerText(seconds: info.waitSec, size: 64, weight: .semibold, color: Theme.textPrimary)
                 }
             }
         }
@@ -270,7 +270,7 @@ struct StopwatchRing: View {
                 Circle()
                     .fill(color.opacity(urgent ? 0.10 + 0.16 * pulse : 0.06))
                 Circle()
-                    .stroke(Color.white.opacity(0.12), lineWidth: lw)
+                    .stroke(Theme.textPrimary.opacity(0.12), lineWidth: lw)
                 Circle()
                     .trim(from: 0, to: CGFloat(max(0.03, progress)))
                     .stroke(
@@ -291,14 +291,14 @@ struct StopwatchRing: View {
                         .frame(width: max(2, size * 0.05), height: size * 0.34)
                         .offset(y: -size * 0.17)
                     Circle()
-                        .fill(Color.white)
+                        .fill(Theme.textPrimary)
                         .frame(width: max(3, size * 0.095), height: max(3, size * 0.095))
                         .offset(y: -size * 0.34)
                         .shadow(color: color.opacity(0.8), radius: 2)
                 }
                 .rotationEffect(.degrees(frac * 360))
                 Circle()
-                    .fill(Color.white)
+                    .fill(Theme.textPrimary.opacity(0.85))
                     .frame(width: max(4, size * 0.09), height: max(4, size * 0.09))
                     .scaleEffect(urgent ? 1 + 0.45 * pulse : 1)
             }
@@ -314,7 +314,7 @@ struct CountdownTimerText: View {
     let seconds: Double
     var size: CGFloat = 60
     var weight: Font.Weight = .semibold
-    var color: Color = .white
+    var color: Color = Theme.textPrimary
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
@@ -448,9 +448,9 @@ struct LiveActivityCard: View {
                 Spacer(minLength: 4)
                 Image(systemName: active ? "checkmark.circle.fill" : "chevron.right")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(active ? Color(hex: "#34d399") : Theme.textTertiary)
+                    .foregroundStyle(active ? Theme.green : Theme.textTertiary)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.textPrimary)
             .padding(14)
             .glassCard(corner: 20, tint: Color(hex: "#4f7dff"), radius: 10)
         }
@@ -480,7 +480,7 @@ struct StationExitsCard: View {
                     .foregroundStyle(Theme.accent)
                 Text("出入口")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.textPrimary)
                 Spacer(minLength: 4)
                 if !list.isEmpty {
                     Text("\(list.count) 个出口")
@@ -505,7 +505,7 @@ struct StationExitsCard: View {
                         }
                         if i < shown.count - 1 {
                             Divider()
-                                .overlay(Color.white.opacity(0.08))
+                                .overlay(Theme.separator)
                                 .padding(.leading, 42)
                         }
                     }
@@ -599,7 +599,7 @@ private struct ExitDetailRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(isLetter ? "\(ex.e) 出口" : ex.e)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.textPrimary)
                 if !ex.a.isEmpty {
                     Text(ex.a.joined(separator: " · "))
                         .font(.system(size: 12.5))
@@ -617,7 +617,7 @@ private struct ExitDetailRow: View {
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(Theme.accent)
                     .frame(width: 34, height: 34)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
+                    .background(Circle().fill(Theme.softFill))
             }
             .buttonStyle(PressableStyle())
             .accessibilityLabel("查看 \(ex.e) 出口照片")
@@ -669,7 +669,7 @@ struct ExitPhotoSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(station) · \(exitTitle) 街景")
                             .font(.system(size: 19, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.textPrimary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                         Text(target.exact ? "按出口位置查看街景照片" : "该出口暂无精确坐标，按站点位置查看街景")
@@ -770,7 +770,7 @@ struct ExitPhotoSheet: View {
                 .padding(12)
             } else if loading || photoLoading {
                 VStack(spacing: 10) {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(Theme.accent)
                     Text(photoLoading ? "正在获取腾讯地图街景…" : "正在获取街景…")
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.textSecondary)
@@ -810,7 +810,7 @@ struct ExitPhotoSheet: View {
                         } label: {
                             Text("更换 Key")
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.textPrimary)
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 11)
                                 .background(Capsule().fill(Theme.card2))
@@ -835,7 +835,7 @@ struct ExitPhotoSheet: View {
             } label: {
                 Image(systemName: "rotate.left")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.textPrimary)
                     .frame(width: 36, height: 32)
                     .background(Circle().fill(Theme.card2))
             }
@@ -845,7 +845,7 @@ struct ExitPhotoSheet: View {
             } label: {
                 Image(systemName: "rotate.right")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.textPrimary)
                     .frame(width: 36, height: 32)
                     .background(Circle().fill(Theme.card2))
             }
@@ -874,7 +874,7 @@ struct ExitPhotoSheet: View {
                 .foregroundStyle(Theme.accent)
             Text("广州出口街景需要腾讯地图 Key")
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
             Text("Apple 地图街景（Look Around）不覆盖中国大陆。改用腾讯地图街景：到腾讯位置服务控制台免费创建一个 Key（勾选 WebServiceAPI），粘贴到下面即可加载这个出口的实景照片。")
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.textSecondary)
@@ -884,7 +884,7 @@ struct ExitPhotoSheet: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .font(.system(size: 13.5, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 11)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card2))
@@ -910,7 +910,7 @@ struct ExitPhotoSheet: View {
                 } label: {
                     Text("去申请 Key")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)
                         .background(Capsule().fill(Theme.card2))

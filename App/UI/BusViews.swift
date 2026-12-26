@@ -117,7 +117,7 @@ struct BusListView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .font(.system(size: 14.5, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
                 .submitLabel(.search)
             if !query.isEmpty {
                 Button {
@@ -148,7 +148,7 @@ struct BusListView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("附近公交站 · 实时到站")
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                     Text("定位后查看步行范围内的站台与各线路到站时间")
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.textSecondary)
@@ -180,7 +180,7 @@ struct BusRouteCard: View {
                 HStack(spacing: 6) {
                     Text(line.name)
                         .font(.system(size: 16.5, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     if fav { Pill(text: "已收藏", style: .green) }
@@ -294,7 +294,7 @@ struct BusDetailView: View {
                         } label: {
                             Image(systemName: isFav ? "star.fill" : "star")
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(isFav ? Color(hex: "#ffd166") : Color.white)
+                                .foregroundStyle(isFav ? Theme.amber : Theme.textTertiary)
                                 .symbolEffect(.bounce, value: feedback)
                                 .frame(width: 38, height: 38)
                                 .background(Circle().fill(Theme.card2))
@@ -329,7 +329,7 @@ struct BusDetailView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(line.name)
                         .font(.system(size: 23, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Text(loop ? "环线 · \(dir.from)" : "\(dir.from) → \(dir.to)")
@@ -359,7 +359,7 @@ struct BusDetailView: View {
                     LiveDot(kind: st.kind)
                     Text(st.text)
                         .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(st.kind == "off" ? Theme.textSecondary : Color.white.opacity(0.9))
+                        .foregroundStyle(st.kind == "off" ? Theme.textSecondary : Theme.textPrimary.opacity(0.9))
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
                 }
@@ -383,7 +383,7 @@ struct BusDetailView: View {
         HStack(spacing: 6) {
             Text("共 \(dir.stops.count) 站")
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
             if loop {
                 Text("环线")
                     .font(.system(size: 11, weight: .medium))
@@ -429,7 +429,7 @@ struct BusDetailView: View {
                 )
                 if i < dir.stops.count - 1 {
                     Rectangle()
-                        .fill(Color.white.opacity(0.06))
+                        .fill(Theme.separator)
                         .frame(height: 0.5)
                         .padding(.leading, 36)
                 }
@@ -473,7 +473,7 @@ struct BusStopRow: View {
 
             Text(name)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
 
@@ -511,7 +511,7 @@ struct BusETALabel: View {
                             Text("\(Int((secs / 60).rounded(.up))) 分钟")
                                 .font(.system(size: 15, weight: .bold))
                                 .monospacedDigit()
-                                .foregroundStyle(secs <= 180 ? Theme.green : Color(hex: "#34d399"))
+                                .foregroundStyle(secs <= 180 ? Theme.green : Theme.green)
                         }
                         if eta.buses.count > 1 {
                             Text("还有 \(eta.buses.count - 1) 辆")
@@ -578,7 +578,7 @@ struct NearbyBusStopsSheet: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("附近公交站")
                             .font(.system(size: 24, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.textPrimary)
                         Text(subtitle)
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.textSecondary)
@@ -589,7 +589,7 @@ struct NearbyBusStopsSheet: View {
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.textPrimary)
                             .frame(width: 34, height: 34)
                             .background(Circle().fill(Theme.card2))
                     }
@@ -682,7 +682,7 @@ struct NearbyBusStopsSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(s.info.name)
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.textPrimary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Text("\(lineCount) 条线路停靠 · 查看实时到站")
@@ -694,7 +694,7 @@ struct NearbyBusStopsSheet: View {
                 Text(s.distanceText)
                     .font(.system(size: 13, weight: .bold))
                     .monospacedDigit()
-                    .foregroundStyle(Color(hex: "#34d399"))
+                    .foregroundStyle(Theme.green)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.textTertiary)
@@ -736,7 +736,7 @@ struct BusStopSheet: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(info.name)
                                 .font(.system(size: 24, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.textPrimary)
                                 .lineLimit(2)
                                 .minimumScaleFactor(0.7)
                             Text("\(lineCount) 条线路停靠 · 实时到站每 15 秒刷新")
@@ -749,7 +749,7 @@ struct BusStopSheet: View {
                         } label: {
                             Image(systemName: "xmark")
                                 .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.textPrimary)
                                 .frame(width: 34, height: 34)
                                 .background(Circle().fill(Theme.card2))
                         }
@@ -782,7 +782,7 @@ struct BusStopSheet: View {
                         ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                             rowView(row)
                             if row.ref != rows.last?.ref {
-                                Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1).padding(.leading, 54)
+                                Rectangle().fill(Theme.separator).frame(height: 1).padding(.leading, 54)
                             }
                         }
                     }
@@ -831,7 +831,7 @@ struct BusStopSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.line.name)
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Text("往 \(shortStop(row.dir.to))")

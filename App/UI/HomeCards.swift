@@ -2,7 +2,7 @@ import SwiftUI
 import MapKit
 import UIKit
 
-// MARK: - 首页顶部：最近地铁站（距离 + 双方向到站倒计时 + 导航去这里）
+// MARK: - 首页顶部：最近地铁站（蓝色 Hero 卡：距离 + 双方向到站倒计时 + 导航）
 
 struct NearestStationCard: View {
     @ObservedObject var app: AppState
@@ -46,32 +46,35 @@ struct NearestStationCard: View {
             let a0 = MetroRealtimeArr.arrInfo(routeId: pr.routeId, index: pr.index, dir: 0, live: live0, loading: loading, now: now)
             let a1 = MetroRealtimeArr.arrInfo(routeId: pr.routeId, index: pr.index, dir: 1, live: live1, loading: loading, now: now)
             let distText = coord.nearestDistanceText.isEmpty ? "—" : coord.nearestDistanceText
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 Button {
                     app.openLine(pr.routeId, station: st)
                 } label: {
                     HStack(alignment: .center, spacing: 12) {
                         Image(systemName: "location.fill")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(width: 38, height: 38)
-                            .background(Circle().fill(Theme.green.opacity(0.9)))
+                            .background(Circle().fill(Color.white.opacity(0.18)))
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
                                 Text("最近地铁站")
                                     .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(Theme.textSecondary)
+                                    .foregroundStyle(Color.white.opacity(0.8))
                                 Text("距你 \(distText)")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.system(size: 11.5, weight: .bold))
                                     .monospacedDigit()
-                                    .foregroundStyle(Theme.green)
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(Color.white.opacity(0.18)))
                             }
                             HStack(spacing: 7) {
                                 Text(st)
-                                    .font(.system(size: 22, weight: .bold))
+                                    .font(.system(size: 25, weight: .heavy))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
+                                    .minimumScaleFactor(0.68)
                                 ForEach(Array(meta.lines.prefix(3))) { l in
                                     StationCodePill(
                                         lineBadge: l.badge,
@@ -85,16 +88,16 @@ struct NearestStationCard: View {
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Theme.textTertiary)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.78))
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
 
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                Rectangle().fill(Color.white.opacity(0.16)).frame(height: 1)
 
-                VStack(spacing: 9) {
+                VStack(spacing: 10) {
                     directionRow(label: labels[0], info: a0)
                     directionRow(label: labels[1], info: a1)
                 }
@@ -106,28 +109,40 @@ struct NearestStationCard: View {
                         Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
                             .font(.system(size: 13, weight: .bold))
                         Text("导航去这里")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 15, weight: .bold))
                         Text("Apple 地图步行")
                             .font(.system(size: 11.5, weight: .medium))
-                            .opacity(0.8)
+                            .opacity(0.72)
                         Spacer(minLength: 4)
                         Text(distText)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 13, weight: .bold))
                             .monospacedDigit()
                     }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
+                    .foregroundStyle(Color(hex: "#0050C8"))
+                    .padding(.horizontal, 15)
                     .padding(.vertical, 12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Theme.accent)
-                    )
+                    .background(Capsule().fill(Color.white))
                 }
                 .buttonStyle(PressableStyle())
             }
-            .padding(16)
+            .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassCard(corner: 24, tint: Theme.green, radius: 16)
+            .background(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(hex: "#0A84FF"), Color(hex: "#0050C8")],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.8)
+            )
+            .shadow(color: Color(hex: "#0050C8").opacity(0.24), radius: 16, x: 0, y: 8)
+            .accessibilityElement(children: .contain)
         } else if coord.authDenied {
             promptCard(
                 icon: "location.slash.fill",
@@ -159,31 +174,37 @@ struct NearestStationCard: View {
                 .frame(width: 7, height: 7)
             Text(label)
                 .font(.system(size: 13.5, weight: .medium))
-                .foregroundStyle(Theme.textSecondary)
+                .foregroundStyle(Color.white.opacity(0.86))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             Spacer(minLength: 6)
             if info.status == "run" {
                 if info.waitSec > 5 {
-                    StopwatchRing(remaining: info.waitSec, size: 24, color: info.waitSec <= 10 ? Theme.amber : Theme.green)
+                    StopwatchRing(
+                        remaining: info.waitSec,
+                        size: 24,
+                        color: info.waitSec <= 10 ? Color(hex: "#FFD60A") : Color.white.opacity(0.92)
+                    )
                     CountdownTimerText(seconds: info.waitSec, size: 25, weight: .semibold, color: .white)
                         .frame(minWidth: 64, alignment: .trailing)
                 } else {
-                    PulsingArrivalText(text: "即将到站", size: 18, weight: .semibold)
+                    Text("即将到站")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Color(hex: "#FFE066"))
                 }
             } else if info.status == "before" {
                 Text(info.firstText.isEmpty ? "首班车未发车" : "首班 \(info.firstText)")
                     .font(.system(size: 13, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(Color(hex: "#64D2FF"))
+                    .foregroundStyle(Color.white.opacity(0.92))
             } else if info.status == "closed" {
                 Text(info.lastText.isEmpty ? "今日已收车" : "已收车 · 末班 \(info.lastText)")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Theme.textTertiary)
+                    .foregroundStyle(Color.white.opacity(0.72))
             } else {
                 Text(info.waitBig.isEmpty ? "暂无实时" : info.waitBig)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Theme.textTertiary)
+                    .foregroundStyle(Color.white.opacity(0.72))
                     .lineLimit(1)
             }
         }
@@ -192,42 +213,57 @@ struct NearestStationCard: View {
 
     private func dotColor(_ info: ArrInfo) -> Color {
         switch info.status {
-        case "run": return info.waitSec <= 10 ? Theme.amber : Theme.green
-        case "before": return Color(hex: "#64D2FF")
-        default: return Theme.textTertiary
+        case "run": return info.waitSec <= 10 ? Color(hex: "#FFD60A") : Color.white
+        case "before": return Color.white.opacity(0.85)
+        default: return Color.white.opacity(0.45)
         }
     }
 
     private func promptCard(icon: String, title: String, sub: String, button: String, action: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
                 Image(systemName: icon)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Theme.green)
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(Theme.green.opacity(0.16)))
-                Text(title)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(.white)
-                Spacer(minLength: 0)
-                Button(action: action) {
-                    Text(button)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Capsule().fill(Theme.accent))
+                    .frame(width: 44, height: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(hex: "#0A84FF"), Color(hex: "#0050C8")],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    )
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(sub)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(PressableStyle())
+                Spacer(minLength: 0)
             }
-            Text(sub)
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Button(action: action) {
+                HStack(spacing: 6) {
+                    Text(button)
+                        .font(.system(size: 15, weight: .semibold))
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Capsule().fill(Theme.accent))
+            }
+            .buttonStyle(PressableStyle())
         }
-        .padding(15)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(corner: 22, radius: 14)
+        .glassCard(corner: 24, tint: Theme.accent, radius: 16)
     }
 
     /// 在 Apple 地图中打开到该站的步行导航（目的地坐标为 GCJ-02，与 Apple 地图中国大陆底图一致）
@@ -304,7 +340,7 @@ struct NextTrainCard: View {
                                 )
                                 Text(t.station)
                                     .font(.system(size: 17, weight: .semibold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(Theme.textPrimary)
                                 Spacer(minLength: 4)
                                 Text("下一班")
                                     .font(.system(size: 12))
@@ -318,10 +354,12 @@ struct NextTrainCard: View {
                                 if running {
                                     HStack(alignment: .center, spacing: 8) {
                                         StopwatchRing(remaining: info.waitSec, size: 34, color: Theme.green)
-                                        CountdownTimerText(seconds: info.waitSec, size: 46, weight: .semibold, color: .white)
+                                        CountdownTimerText(seconds: info.waitSec, size: 46, weight: .semibold, color: Theme.textPrimary)
                                     }
                                 } else if info.status == "run" {
-                                    PulsingArrivalText(text: "即将到站", size: 30, weight: .semibold)
+                                    Text("即将到站")
+                                        .font(.system(size: 30, weight: .bold))
+                                        .foregroundStyle(Theme.amber)
                                 } else {
                                     Text(info.waitBig.isEmpty ? "暂无实时" : info.waitBig)
                                         .font(.system(size: 28, weight: .semibold))
@@ -383,22 +421,23 @@ struct WeatherCard: View {
                 Button {
                     Task { await weather.refresh(force: true) }
                 } label: {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 13) {
                         Image(systemName: w.symbol)
                             .symbolRenderingMode(.multicolor)
                             .font(.system(size: 34))
-                            .frame(width: 42)
+                            .frame(width: 44, height: 44)
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text("\(Int(w.temp.rounded()))°")
-                                    .font(.system(size: 26, weight: .semibold))
+                                    .font(.system(size: 27, weight: .bold))
                                     .monospacedDigit()
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(Theme.textPrimary)
                                 Text(w.desc)
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(.white)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Theme.textPrimary)
+                                Spacer(minLength: 4)
                                 Text("广州")
-                                    .font(.system(size: 12))
+                                    .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(Theme.textTertiary)
                             }
                             Text(w.advice)
@@ -411,14 +450,13 @@ struct WeatherCard: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }
-                        Spacer(minLength: 0)
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
-                .glassCard()
+                .glassCard(corner: 24, radius: 16)
             } else if weather.failed {
                 Button {
                     Task { await weather.refresh(force: true) }
@@ -436,10 +474,10 @@ struct WeatherCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(PressableStyle())
-                .glassCard()
+                .glassCard(corner: 24, radius: 16)
             } else {
                 HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).tint(Theme.accent)
                     Text("正在获取广州天气…")
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.textSecondary)
@@ -447,7 +485,7 @@ struct WeatherCard: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .glassCard()
+                .glassCard(corner: 24, radius: 16)
             }
         }
         .task { await weather.refresh() }

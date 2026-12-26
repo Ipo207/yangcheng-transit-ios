@@ -2,26 +2,86 @@ import SwiftUI
 import Foundation
 import UIKit
 
-// MARK: - 设计规范（iOS 原生简约风：纯黑背景 + 系统分组卡片 + 系统蓝强调色）
+// MARK: - 设计规范（Apple HIG：自动适配浅色 / 深色模式，系统分组卡片 + 系统蓝强调色）
 
 enum Theme {
-    static let accent = Color(hex: "#0A84FF")
-    static let green = Color(hex: "#30D158")
-    static let textSecondary = Color(hex: "#98989F")
-    static let textTertiary = Color(hex: "#636366")
-    static let eta = Color(hex: "#30D158")
-    static let amber = Color(hex: "#FF9F0A")
-    static let bg = Color(hex: "#000000")
-    static let card = Color(hex: "#1C1C1E")
-    static let card2 = Color(hex: "#2C2C2E")
-    static let fill = Color(hex: "#3A3A3C")
+    static let accent = dynamic(light: "#007AFF", dark: "#0A84FF")
+    static let green = dynamic(light: "#1B9A48", dark: "#30D158")
+    static let eta = dynamic(light: "#1B9A48", dark: "#30D158")
+    static let amber = dynamic(light: "#C77400", dark: "#FF9F0A")
+    static let red = dynamic(light: "#D92D20", dark: "#FF6B6B")
+    static let cyan = dynamic(light: "#0077CC", dark: "#64D2FF")
+    static let textPrimary = dynamic(light: "#000000", dark: "#FFFFFF")
+    static let textSecondary = dynamic(light: "#6B6B70", dark: "#98989F")
+    static let textTertiary = dynamic(light: "#8E8E93", dark: "#636366")
+    static let bg = dynamic(light: "#F2F2F7", dark: "#000000")
+    static let card = dynamic(light: "#FFFFFF", dark: "#1C1C1E")
+    static let card2 = dynamic(light: "#EFEFF4", dark: "#2C2C2E")
+    static let fill = dynamic(light: "#E5E5EA", dark: "#3A3A3C")
+
+    /// 卡片内细分割线：浅色为黑色 8%，深色为白色 10%
+    static let separator = Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor.white.withAlphaComponent(0.10)
+            : UIColor.black.withAlphaComponent(0.08)
+    })
+
+    /// 卡片内极浅填充（标签、按钮底）
+    static let softFill = Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor.white.withAlphaComponent(0.06)
+            : UIColor.black.withAlphaComponent(0.055)
+    })
+
+    /// 胶囊 / 筛选条填充
+    static let chipFill = Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor.white.withAlphaComponent(0.10)
+            : UIColor.black.withAlphaComponent(0.07)
+    })
+
+    private static func uiColor(_ hex: String) -> UIColor {
+        var s = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("#") { s.removeFirst() }
+        var value: UInt64 = 0
+        Scanner(string: s).scanHexInt64(&value)
+        return UIColor(
+            red: CGFloat((value >> 16) & 0xFF) / 255.0,
+            green: CGFloat((value >> 8) & 0xFF) / 255.0,
+            blue: CGFloat(value & 0xFF) / 255.0,
+            alpha: 1.0
+        )
+    }
+
+    static func dynamic(light: String, dark: String) -> Color {
+        Color(UIColor { trait in
+            Theme.uiColor(trait.userInterfaceStyle == .dark ? dark : light)
+        })
+    }
 }
 
-// MARK: - 背景：系统深色底
+// MARK: - 背景：系统浅色 / 深色底 + 顶部柔和光晕
 
 struct AuroraBackground: View {
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
-        Theme.bg.ignoresSafeArea()
+        ZStack {
+            Theme.bg
+            RadialGradient(
+                colors: [Color(hex: "#4F7DFF").opacity(scheme == .dark ? 0.16 : 0.13), .clear],
+                center: .topTrailing,
+                startRadius: 0,
+                endRadius: 430
+            )
+            RadialGradient(
+                colors: [Color(hex: "#30D158").opacity(scheme == .dark ? 0.05 : 0.08), .clear],
+                center: .topLeading,
+                startRadius: 0,
+                endRadius: 360
+            )
+        }
+        .ignoresSafeArea()
     }
 }
 
@@ -286,7 +346,7 @@ struct Pill: View {
         case .normal: return Theme.textSecondary
         case .soon: return Theme.amber
         case .off: return Theme.textTertiary
-        case .ring: return Color(hex: "#64D2FF")
+        case .ring: return Theme.cyan
         case .green: return Theme.green
         }
     }
@@ -296,7 +356,7 @@ struct Pill: View {
         case .normal: return Theme.card2
         case .soon: return Theme.amber.opacity(0.16)
         case .off: return Theme.card2
-        case .ring: return Color(hex: "#64D2FF").opacity(0.16)
+        case .ring: return Theme.cyan.opacity(0.16)
         case .green: return Theme.green.opacity(0.16)
         }
     }
@@ -361,7 +421,7 @@ struct LiveDot: View {
         switch kind {
         case "warn": return Theme.amber
         case "off": return Theme.textTertiary
-        case "night": return Color(hex: "#64D2FF")
+        case "night": return Theme.cyan
         default: return Theme.green
         }
     }
@@ -427,7 +487,7 @@ struct PageHeader: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.system(size: 32, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
             if !sub.isEmpty {
                 Text(sub)
                     .font(.system(size: 13))
@@ -469,7 +529,7 @@ struct GlassNavBar<Badge: View, Right: View>: View {
             badge
             Text(title)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
             Spacer(minLength: 4)
             right
@@ -504,7 +564,7 @@ struct ToastView: View {
         if let t = text {
             Text(t)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .background(Capsule().fill(Theme.card2))
@@ -525,7 +585,7 @@ struct NotFoundView: View {
             AuroraBackground()
             VStack(spacing: 8) {
                 Image(systemName: "tram").font(.system(size: 36)).foregroundStyle(Theme.textTertiary)
-                Text("页面不存在").font(.system(size: 19, weight: .semibold)).foregroundStyle(.white)
+                Text("页面不存在").font(.system(size: 19, weight: .semibold)).foregroundStyle(Theme.textPrimary)
                 Text("这条线路或页面可能已经调整").font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
             }
         }

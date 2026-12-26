@@ -53,7 +53,7 @@ struct MetroListView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("地铁线路")
                             .font(.system(size: 28, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.textPrimary)
                         Text("\(d.metro.lines.count) 条线 · \(d.metro.routes.count) 条运行路径 · 预留 \(reservedTotal) 站 · 更新 \(d.metro.updated)")
                             .font(.system(size: 11.5))
                             .foregroundStyle(Theme.textSecondary)
@@ -116,7 +116,7 @@ struct FilterChip: View {
                 .padding(.vertical, 6)
                 .background {
                     Capsule()
-                        .fill(active ? Theme.fill : Theme.card2)
+                        .fill(active ? Theme.accent : Theme.card2)
                 }
         }
         .buttonStyle(PressableStyle())
@@ -140,12 +140,12 @@ struct RouteCard: View {
                 if showsNameLine {
                     Text(summary.name)
                         .font(.system(size: 14.5, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                 }
                 Text("\(summary.from) → \(summary.to)")
                     .font(.system(size: showsNameLine ? 12.5 : 14, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.92))
+                    .foregroundStyle(Theme.textPrimary.opacity(0.92))
                     .lineLimit(1)
                     .minimumScaleFactor(0.76)
                 HStack(spacing: 6) {
@@ -161,7 +161,7 @@ struct RouteCard: View {
                     if summary.ring {
                         Text("环线")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color(hex: "#64D2FF"))
+                            .foregroundStyle(Theme.cyan)
                     }
                 }
             }

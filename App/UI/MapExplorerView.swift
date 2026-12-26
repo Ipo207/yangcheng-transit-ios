@@ -387,7 +387,7 @@ struct MapExplorerView: View {
         HStack(spacing: 10) {
             Text("地图")
                 .font(.system(size: 28, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
             Spacer()
             if isAllCity {
                 HStack(spacing: 4) {
@@ -421,7 +421,7 @@ struct MapExplorerView: View {
                         Text("全市")
                             .font(.system(size: 12.5, weight: .semibold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(isAllCity ? Color.white : Theme.textPrimary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .background(Capsule().fill(isAllCity ? Theme.accent : Theme.card.opacity(0.94)))
@@ -436,7 +436,7 @@ struct MapExplorerView: View {
                             LineBadge(text: r.badge, color: r.color, fg: r.fg, size: 20)
                             Text(r.name)
                                 .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(selectedRouteId == r.id ? Color.white : Theme.textPrimary)
                             if hasEx {
                                 Text("快")
                                     .font(.system(size: 8.5, weight: .heavy))
@@ -465,11 +465,11 @@ struct MapExplorerView: View {
                 if loading {
                     ProgressView()
                         .controlSize(.small)
-                        .tint(.white)
+                        .tint(Theme.accent)
                 }
                 Text(statusText)
                     .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -518,7 +518,7 @@ struct MapExplorerView: View {
                                     .foregroundStyle(n.kind == "地铁站" ? Theme.amber : Theme.green)
                                 Text(n.name)
                                     .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(Theme.textPrimary)
                                     .lineLimit(1)
                                 Text(n.kind == "地铁站" ? "地铁" : "公交")
                                     .font(.system(size: 10, weight: .medium))
@@ -583,7 +583,7 @@ struct MapExplorerView: View {
                     .foregroundStyle(Theme.green)
                 Text("列车运行状态（按时刻表实时推算）")
                     .font(.system(size: 11.5, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.textPrimary)
                 Spacer(minLength: 4)
                 Text("\(trains.count) 列在线")
                     .font(.system(size: 11, weight: .bold))
@@ -598,7 +598,7 @@ struct MapExplorerView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(st.label)
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.textPrimary)
                             .lineLimit(1)
                         Text(st.count > 0 ? "最近区间 " + st.nearestSeg : st.nearestSeg)
                             .font(.system(size: 10.5))
@@ -627,7 +627,7 @@ struct MapExplorerView: View {
                 HStack(spacing: 6) {
                     Text(pin.name)
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                     if expr != nil {
                         if pin.isExpress {

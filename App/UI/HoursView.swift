@@ -92,7 +92,7 @@ struct HourCard: View {
                 LineBadge(text: r.badge, color: r.color, fg: r.fg, size: 32)
                 Text(r.name)
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.textPrimary)
                 Spacer(minLength: 4)
                 Text("间隔 \(h.hwText)")
                     .font(.system(size: 11.5, weight: .semibold))
@@ -112,7 +112,7 @@ struct HourCard: View {
             if !note.isEmpty {
                 Text(note)
                     .font(.system(size: 11.5))
-                    .foregroundStyle(Color(hex: "#ffc266").opacity(0.9))
+                    .foregroundStyle(Theme.amber)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -125,7 +125,7 @@ struct HourCard: View {
         HStack(spacing: 8) {
             Text(label)
                 .font(.system(size: 12.5, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.85))
+                .foregroundStyle(Theme.textSecondary)
                 .frame(width: 96, alignment: .leading)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -133,7 +133,7 @@ struct HourCard: View {
             Text(value)
                 .font(.system(size: 15, weight: .bold))
                 .monospacedDigit()
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 8)

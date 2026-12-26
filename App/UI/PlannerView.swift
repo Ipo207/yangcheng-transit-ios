@@ -110,7 +110,7 @@ struct PlannerView: View {
                 } label: {
                     Image(systemName: "arrow.up.arrow.down")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                         .frame(width: 42, height: 42)
                         .background(Circle().fill(Theme.card2))
                         .rotationEffect(.degrees(swapAngle))
@@ -131,7 +131,7 @@ struct PlannerView: View {
             if !errText.isEmpty {
                 Text(errText)
                     .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(Color(hex: "#ff8a8a"))
+                    .foregroundStyle(Theme.red)
                     .padding(.top, 9)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -149,7 +149,7 @@ struct PlannerView: View {
         } label: {
             HStack(spacing: 12) {
                 Circle()
-                    .fill(isFrom ? Color(hex: "#34d399") : Color(hex: "#ff6b6b"))
+                    .fill(isFrom ? Theme.green : Theme.red)
                     .frame(width: 10, height: 10)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(isFrom ? "起点" : "终点")
@@ -157,7 +157,7 @@ struct PlannerView: View {
                         .foregroundStyle(Theme.textTertiary)
                     Text(name.isEmpty ? (isFrom ? "点击选择起点" : "点击选择终点") : name)
                         .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(name.isEmpty ? Theme.textTertiary : Color.white)
+                        .foregroundStyle(name.isEmpty ? Theme.textTertiary : Theme.textPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                 }
@@ -191,7 +191,7 @@ struct PlannerView: View {
                             Text("\(r.from) → \(r.to)")
                                 .font(.system(size: 12.5, weight: .semibold))
                         }
-                        .foregroundStyle(Color.white.opacity(0.88))
+                        .foregroundStyle(Theme.textPrimary.opacity(0.88))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
                         .background(Capsule().fill(Theme.card2))
@@ -258,7 +258,7 @@ struct PlanResultView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
 
                 Text("共 \(p.totalStops) 站 · 换乘 \(p.transfers) 次 · 约 \(p.estimateMinutes) 分钟")
                     .font(.system(size: 13, weight: .medium))
@@ -299,7 +299,7 @@ struct PlanResultView: View {
                         if i > 0 {
                             HStack(spacing: 8) {
                                 Circle()
-                                    .fill(Color.white.opacity(0.4))
+                                    .fill(Theme.textTertiary.opacity(0.5))
                                     .frame(width: 6, height: 6)
                                 Text("\(p.legs[i - 1].name) 换乘 \(leg.name) · 约 4 分钟")
                                     .font(.system(size: 12, weight: .medium))
@@ -328,7 +328,7 @@ struct PlanResultView: View {
                     Text("修改起点终点")
                 }
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
                 .background(Capsule().fill(Theme.card2))
@@ -366,7 +366,7 @@ struct LegCard: View {
                 HStack {
                     Text(leg.name)
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                     Spacer(minLength: 4)
                     Text("\(leg.stops) 站")
                         .font(.system(size: 11.5, weight: .bold))
@@ -377,7 +377,7 @@ struct LegCard: View {
                 }
                 Text("\(leg.from) → \(leg.to)")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.9))
+                    .foregroundStyle(Theme.textPrimary.opacity(0.9))
                 if !leg.via.isEmpty {
                     Text("途经 \(leg.via)")
                         .font(.system(size: 12))
@@ -389,10 +389,10 @@ struct LegCard: View {
                     HStack(spacing: 4) {
                         Image(systemName: "bolt.fill")
                             .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(Color(hex: "#ffb020"))
+                            .foregroundStyle(Theme.amber)
                         Text(bothExpress ? "快慢车混跑 · 起终点均为快车停靠站，可乘快车" : "快慢车混跑 · 本段仅慢车停靠，站站停")
                             .font(.system(size: 11.5))
-                            .foregroundStyle(bothExpress ? Color(hex: "#ffb020") : Theme.textTertiary)
+                            .foregroundStyle(bothExpress ? Theme.amber : Theme.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -406,7 +406,7 @@ struct LegCard: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(Capsule().fill(e.muted ? Color.white.opacity(0.06) : Color(hex: "#12a36d").opacity(0.18)))
+                .background(Capsule().fill(e.muted ? Theme.softFill : Color(hex: "#12a36d").opacity(0.18)))
                 .padding(.top, 2)
             }
         }
@@ -438,7 +438,7 @@ struct StationPickerSheet: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(heading ?? (isFrom ? "选择起点" : "选择终点"))
                         .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                     Text("仅列出已开通站点")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.textSecondary)
@@ -448,7 +448,7 @@ struct StationPickerSheet: View {
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.textPrimary)
                             .frame(width: 32, height: 32)
                             .background(Circle().fill(Theme.card2))
                     }
@@ -462,7 +462,7 @@ struct StationPickerSheet: View {
                     TextField("搜索站点，如 体育西路", text: $query)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                         .font(.system(size: 15))
                     if !query.isEmpty {
                         Button {
@@ -520,7 +520,7 @@ struct StationPickerSheet: View {
                                         }
                                         Text(it.name)
                                             .font(.system(size: 16, weight: .semibold))
-                                            .foregroundStyle(.white)
+                                            .foregroundStyle(Theme.textPrimary)
                                         Spacer(minLength: 4)
                                         HStack(spacing: 4) {
                                             ForEach(Array(others.prefix(3))) { l in
@@ -595,7 +595,7 @@ struct StationPickerSheet: View {
             }
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
-            .background(Capsule().fill(active ? Color.white.opacity(0.20) : Color.white.opacity(0.06)))
+            .background(Capsule().fill(active ? Theme.accent : Theme.chipFill))
         }
         .buttonStyle(.plain)
     }

@@ -42,7 +42,6 @@ struct RootView: View {
                 .tag(Tab.map)
         }
         .tint(Theme.accent)
-        .preferredColorScheme(.dark)
         .onAppear {
             applyLaunchArguments()
             Task { @MainActor in ArrivalChime.shared.start() }

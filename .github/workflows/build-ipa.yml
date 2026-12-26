@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.11.1 · iOS 原生版（未签名 IPA）。本版更新：① 地铁线路数字徽标按广州地铁官方站牌 1:1 重绘：2:1 纯色圆角牌（160×80 比例、圆角 10），去掉上一版的渐变、描边、投影；Arial 下沉大数字 + 官方「号线 / Line N」排版，覆盖 1–22 号线（含双位数）、广佛线、APM 线；同步官方线路色与字色（1 号线黄底白字、9 / 11 号线黑字）；② 延续 v1.11.0：地铁等待时间联网实时到站、线路详情实时列车所在区间、首页不再显示淘金站。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
-          if gh release view v1.11.1 >/dev/null 2>&1; then
-            gh release edit v1.11.1 --title "羊城出行 v1.11.1（iOS 原生 · 官方 1:1 下沉式吊牌徽标 · 地铁联网实时到站与列车区间 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.12.0 · iOS 原生版（未签名 IPA）。本版更新：① 首页全新重设计：顶部大标题 + 日期 / 运营状态 + 玻璃时钟，蓝色渐变「最近地铁站」主卡（距离、双方向到站计时、Apple 地图步行导航），圆形快捷入口 + Apple 地图入口，新线预告横向卡片，天气卡片；② 全 App 适配浅色 / 深色模式自动切换：移除强制深色，动态语义色板 + 系统分组卡片 + 浅色背景，主屏小组件同步适配；③ 延续 v1.11.1：官方 1:1 下沉式吊牌线路徽标、地铁联网实时到站与实时列车所在区间。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
+          if gh release view v1.12.0 >/dev/null 2>&1; then
+            gh release edit v1.12.0 --title "羊城出行 v1.12.0（iOS 原生 · 首页重设计 · 全局浅色 / 深色自动适配 · 官方 1:1 吊牌徽标 · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.11.1 --title "羊城出行 v1.11.1（iOS 原生 · 官方 1:1 下沉式吊牌徽标 · 地铁联网实时到站与列车区间 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.12.0 --title "羊城出行 v1.12.0（iOS 原生 · 首页重设计 · 全局浅色 / 深色自动适配 · 官方 1:1 吊牌徽标 · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.11.1 "$IPA" --clobber
+          gh release upload v1.12.0 "$IPA" --clobber
 
   screenshots:
     runs-on: macos-15

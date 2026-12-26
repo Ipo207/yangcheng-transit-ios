@@ -7,8 +7,15 @@
 ## 下载 IPA
 
 - Releases：<https://github.com/Ipo207/yangcheng-transit-ios/releases/latest>
-- 产物：`YangchengTransit-1.11.1-unsigned.ipa`（**未签名**）
+- 产物：`YangchengTransit-1.12.0-unsigned.ipa`（**未签名**）
 - 安装（自签）：Windows / Mac 用 **Sideloadly / AltStore / 爱思助手** 等，用你自己的 Apple ID 签名安装（免费账号 7 天需重签，付费开发者 1 年）；越狱 / TrollStore 设备可直接安装。
+
+## v1.12.0 更新
+
+- **首页全新重设计**：顶部大标题「羊城出行」+ 日期 / 运营状态 + 液态玻璃时钟；蓝色渐变「最近地铁站」主卡（距离、双方向到站计时、Apple 地图步行导航）；单张玻璃卡内的圆形快捷入口（地铁 / 换乘 / 公交 / 首末班）+ Apple 地图站点探索入口；新线预告横向卡片、天气卡片，层次更紧凑、更符合 Apple HIG。
+- **全 App 适配浅色 / 深色模式**：移除 `preferredColorScheme(.dark)` 与 `UIUserInterfaceStyle: Dark` 强制深色，改为动态语义色板（系统分组背景、卡片、分隔线、文字分级、动态强调色），浅色 / 深色跟随系统自动切换；首页、地铁、换乘、公交、地图、站点详情、出发规划、首末班、数据说明与主屏小组件同步适配。
+- 延续 v1.11.1：官方 1:1 下沉式吊牌线路徽标、地铁等待时间联网实时到站与实时列车所在区间。
+- 版本 v1.12.0（build 16）。
 
 ## v1.11.1 更新
 

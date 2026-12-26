@@ -221,12 +221,12 @@ struct LineHero: View {
                     if showsName {
                         Text(route.name)
                             .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.textPrimary)
                             .lineLimit(1)
                     }
                     Text("\(term.from) → \(term.to)")
                         .font(.system(size: showsName ? 14.5 : 16, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.94))
+                        .foregroundStyle(Theme.textPrimary.opacity(0.94))
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
                     Text(metaText)
@@ -241,7 +241,7 @@ struct LineHero: View {
                 HStack(alignment: .top, spacing: 5) {
                     Image(systemName: "sparkle")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Color(hex: "#ffd27a"))
+                        .foregroundStyle(Theme.amber)
                         .padding(.top, 2)
                     Text(note)
                         .font(.system(size: 12))
@@ -253,12 +253,12 @@ struct LineHero: View {
                 HStack(alignment: .top, spacing: 5) {
                     Image(systemName: "bolt.fill")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Color(hex: "#ffb020"))
+                        .foregroundStyle(Theme.amber)
                         .padding(.top, 2)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("快慢车混跑 · 快车停靠 \(ex.stops.count) 站")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.9))
+                            .foregroundStyle(Theme.textPrimary.opacity(0.9))
                         if let n = ex.note {
                             Text(n)
                                 .font(.system(size: 11.5))
@@ -311,7 +311,7 @@ struct LiveTrainsCard: View {
                     Text("\(directionLabel) · \(live.trains.count) 列")
                         .font(.system(size: 11.5, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.86))
+                        .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
@@ -369,7 +369,7 @@ struct LiveTrainsCard: View {
                 .foregroundStyle(lineColor)
             Text(train.text)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.94))
+                .foregroundStyle(Theme.textPrimary.opacity(0.94))
                 .lineLimit(1)
             if train.isExpress {
                 Text("快")
@@ -382,7 +382,7 @@ struct LiveTrainsCard: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.07)))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.softFill))
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(lineColor.opacity(0.42), lineWidth: 0.8)
@@ -419,7 +419,7 @@ struct StationRow: View {
             .font(.system(size: 9, weight: .bold))
             .foregroundStyle(Theme.textSecondary)
             .frame(width: 15, height: 15)
-            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.10)))
+            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.softFill))
     }
 
     var body: some View {
@@ -428,7 +428,7 @@ struct StationRow: View {
             HStack(spacing: 4) {
                 Text(row.name)
                     .font(.system(size: 15.5, weight: row.open ? .semibold : .medium))
-                    .foregroundStyle(row.open ? Color.white : Color.white.opacity(0.4))
+                    .foregroundStyle(row.open ? Theme.textPrimary : Theme.textTertiary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
                 if row.open && !row.transfers.isEmpty {
@@ -463,16 +463,16 @@ struct StationRow: View {
     }
 
     private var rail: some View {
-        let lineColor = row.open ? Color(hex: colorHex).opacity(0.55) : Color.white.opacity(0.14)
+        let lineColor = row.open ? Color(hex: colorHex).opacity(0.55) : Theme.textTertiary.opacity(0.25)
         return VStack(spacing: 0) {
             Rectangle()
                 .fill(lineColor)
                 .frame(width: 2, height: 10)
                 .opacity(row.index == 0 ? 0 : 1)
             Circle()
-                .fill(row.open ? Color(hex: colorHex) : Color.white.opacity(0.18))
+                .fill(row.open ? Color(hex: colorHex) : Theme.textTertiary.opacity(0.25))
                 .frame(width: 8, height: 8)
-                .overlay(Circle().stroke(Color.white.opacity(row.open ? 0.9 : 0.3), lineWidth: 1.3))
+                .overlay(Circle().stroke(row.open ? Theme.card : Theme.card.opacity(0.5), lineWidth: 1.3))
                 .overlay(
                     Circle()
                         .stroke(showExpress && isExpressStop && row.open ? Color(hex: "#ffb020") : Color.clear, lineWidth: 1.6)
@@ -534,16 +534,16 @@ struct TrainIcon: View {
                 )
             HStack(spacing: 4) {
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(Color(hex: "#16213d"))
+                    .fill(Theme.card)
                     .frame(width: 9, height: 7)
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(Color(hex: "#16213d"))
+                    .fill(Theme.card)
                     .frame(width: 9, height: 7)
             }
             .offset(y: -2)
             HStack(spacing: 7) {
-                Capsule().fill(Color(hex: "#16213d").opacity(0.65)).frame(width: 6, height: 2)
-                Capsule().fill(Color(hex: "#16213d").opacity(0.65)).frame(width: 6, height: 2)
+                Capsule().fill(Theme.card.opacity(0.65)).frame(width: 6, height: 2)
+                Capsule().fill(Theme.card.opacity(0.65)).frame(width: 6, height: 2)
             }
             .offset(y: 6)
         }
@@ -568,7 +568,7 @@ struct ArrivalTrack: View {
                 HStack(spacing: 6) {
                     ForEach(0..<24, id: \.self) { _ in
                         Capsule()
-                            .fill(Color.white.opacity(0.16))
+                            .fill(Theme.textTertiary.opacity(0.28))
                             .frame(width: 5, height: 3)
                     }
                 }
@@ -576,11 +576,11 @@ struct ArrivalTrack: View {
                 .offset(y: trackY - 1.5)
 
                 Circle()
-                    .fill(active ? Color(hex: "#34d399") : Color.white.opacity(0.3))
+                    .fill(active ? Theme.green : Theme.textTertiary.opacity(0.35))
                     .frame(width: 9, height: 9)
                     .position(x: w - 6, y: trackY)
 
-                TrainIcon(bodyColor: active ? Color(hex: "#dbe7ff") : Color.white.opacity(0.32))
+                TrainIcon(bodyColor: active ? Theme.textPrimary : Theme.textTertiary.opacity(0.45))
                     .frame(width: 38, height: 22)
                     .position(x: trainX, y: trackY - 2)
                     .animation(.spring(response: 0.9, dampingFraction: 0.85), value: p)

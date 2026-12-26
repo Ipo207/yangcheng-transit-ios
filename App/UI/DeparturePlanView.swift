@@ -53,7 +53,7 @@ struct DeparturePlanCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("出发规划")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                     Text("预约几点出门，显示那一刻到站的列车")
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.textSecondary)
@@ -113,7 +113,7 @@ struct DeparturePlanCard: View {
                             )
                             Text(p.station)
                                 .font(.system(size: 18, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.textPrimary)
                                 .lineLimit(1)
                             Text("· \(ev.dirLabel)")
                                 .font(.system(size: 12.5, weight: .medium))
@@ -131,7 +131,7 @@ struct DeparturePlanCard: View {
             }
             .buttonStyle(PressableStyle())
 
-            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+            Rectangle().fill(Theme.separator).frame(height: 1)
 
             resultBlock(ev, hh: hh)
 
@@ -142,7 +142,7 @@ struct DeparturePlanCard: View {
                 Text(departCountdownText(ev.untilDepart))
                     .font(.system(size: 12.5, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(ev.untilDepart <= 0 ? Theme.green : Color.white.opacity(0.9))
+                    .foregroundStyle(ev.untilDepart <= 0 ? Theme.green : Theme.textPrimary.opacity(0.9))
                 Spacer(minLength: 4)
                 Text("按离线时刻表推算")
                     .font(.system(size: 10.5))
@@ -163,7 +163,7 @@ struct DeparturePlanCard: View {
                     Text(ev.arrivalText)
                         .font(.system(size: 36, weight: .heavy, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                         .fixedSize()
                     VStack(alignment: .leading, spacing: 2) {
                         Text("出门后到站")
@@ -196,11 +196,11 @@ struct DeparturePlanCard: View {
                 Text(ev.arrivalText)
                     .font(.system(size: 34, weight: .heavy, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(Color(hex: "#64D2FF"))
+                    .foregroundStyle(Theme.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("首班车到站")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color(hex: "#64D2FF"))
+                        .foregroundStyle(Theme.cyan)
                     Text("\(hh) 出门时首班还没发车 · 约等 \(ev.waitMinutes) 分钟")
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.textSecondary)
@@ -217,7 +217,7 @@ struct DeparturePlanCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("该时刻已收车")
                         .font(.system(size: 15.5, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                     Text(ev.info.firstText.isEmpty ? "请改选其他出门时间" : "首班 \(ev.info.firstText) · 把出门时间改到首班之后即可")
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.textSecondary)
@@ -267,7 +267,7 @@ struct DeparturePlanSheet: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("出发规划")
                                 .font(.system(size: 24, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.textPrimary)
                             Text("预约几点出门 · 显示那一刻到站的列车")
                                 .font(.system(size: 12))
                                 .foregroundStyle(Theme.textSecondary)
@@ -278,7 +278,7 @@ struct DeparturePlanSheet: View {
                         } label: {
                             Image(systemName: "xmark")
                                 .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.textPrimary)
                                 .frame(width: 32, height: 32)
                                 .background(Circle().fill(Theme.card2))
                         }
@@ -301,7 +301,7 @@ struct DeparturePlanSheet: View {
                                 }
                                 Text(station)
                                     .font(.system(size: 18, weight: .bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(Theme.textPrimary)
                                     .lineLimit(1)
                                 Spacer(minLength: 4)
                                 Text("更换车站")
@@ -355,7 +355,7 @@ struct DeparturePlanSheet: View {
                                 .clipped()
                                 Text("时")
                                     .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(Color.white.opacity(0.8))
+                                    .foregroundStyle(Theme.textSecondary)
                                 Picker("分", selection: $minute) {
                                     ForEach(0..<60, id: \.self) { m in
                                         Text(String(format: "%02d", m)).tag(m)
@@ -367,7 +367,7 @@ struct DeparturePlanSheet: View {
                                 .clipped()
                                 Text("分")
                                     .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(Color.white.opacity(0.8))
+                                    .foregroundStyle(Theme.textSecondary)
                             }
                             .frame(maxWidth: .infinity)
                             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card2))
@@ -401,7 +401,7 @@ struct DeparturePlanSheet: View {
                                 .foregroundStyle(Color(hex: "#ff6b6b"))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
-                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.06)))
+                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.softFill))
                         }
                         .buttonStyle(PressableStyle())
                     }
@@ -415,8 +415,7 @@ struct DeparturePlanSheet: View {
             }
             .scrollIndicators(.hidden)
         }
-        .environment(\.colorScheme, .dark)
-        .sheet(isPresented: $pickingStation) {
+            .sheet(isPresented: $pickingStation) {
             StationPickerSheet(heading: "选择出发车站", isFrom: true, other: "") { name in
                 applyStation(name)
             }
@@ -446,10 +445,10 @@ struct DeparturePlanSheet: View {
         } label: {
             Text(title)
                 .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.9))
+                .foregroundStyle(Theme.textPrimary.opacity(0.9))
                 .padding(.horizontal, 11)
                 .padding(.vertical, 7)
-                .background(Capsule().fill(Color.white.opacity(0.08)))
+                .background(Capsule().fill(Theme.chipFill))
         }
         .buttonStyle(PressableStyle())
     }
@@ -476,11 +475,11 @@ struct DeparturePlanSheet: View {
                     Text(ev.arrivalText)
                         .font(.system(size: 34, weight: .heavy, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.textPrimary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(ev.route.name) · \(ev.plan.station)站 到站")
                             .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.9))
+                            .foregroundStyle(Theme.textPrimary.opacity(0.9))
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                         Text(ev.waitMinutes <= 0 ? "出门即到站" : "出门后等约 \(ev.waitMinutes) 分钟")
@@ -500,10 +499,10 @@ struct DeparturePlanSheet: View {
             } else if ev.info.status == "before" {
                 Text("预约时刻首班还没发车")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color(hex: "#64D2FF"))
+                    .foregroundStyle(Theme.cyan)
                 Text("首班 \(ev.arrivalText) 到站 · 出门后约等 \(ev.waitMinutes) 分钟")
                     .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.textPrimary)
                     .monospacedDigit()
             } else {
                 Text("该时刻已收车")
@@ -520,7 +519,7 @@ struct DeparturePlanSheet: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card2))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                .strokeBorder(Theme.separator, lineWidth: 1)
         )
     }
 

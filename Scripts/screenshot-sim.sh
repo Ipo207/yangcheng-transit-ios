@@ -110,6 +110,8 @@ fi
 echo "==> [$(date +%H:%M:%S)] simulator ready: $UDID"
 run_to 20 xcrun simctl list devices | grep -F "$UDID" || true
 
+run_to 20 xcrun simctl ui "$UDID" appearance light || true
+
 run_to 30 xcrun simctl status_bar "$UDID" override --time "20:30" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
 
 echo "==> [$(date +%H:%M:%S)] build for simulator (Debug)"
@@ -182,13 +184,19 @@ shoot 12-exitphoto -line 5 -station "淘金" -photoExit A
 shoot 08-hours -hours 1
 shoot 13-buslist -tab bus
 shoot 14-busnearby -tab bus -nearbyBus
-shoot 15-live -liveStation "淘金"
+shoot 15-live -liveStation "体育西路"
 shoot 16-allmap -map all
 shoot 17-pills -tab plan -openPicker
 shoot 18-departure -departure "5,淘金,0,08:10"
 shoot 19-departure-sheet -departure "5,淘金,0,08:10" -openDeparture
 shoot 20-pills-kecun -tab plan -openPicker -pickerQuery "客村"
 shoot 21-pills-line11 -tab plan -openPicker -pickerLine 11
+
+# 深色模式对照（验证浅色 / 深色都正常）
+run_to 20 xcrun simctl ui "$UDID" appearance dark || true
+shoot 22-home-dark
+shoot 23-line3-dark -line 3
+run_to 20 xcrun simctl ui "$UDID" appearance light || true
 
 ls -lh "$OUT_DIR"
 

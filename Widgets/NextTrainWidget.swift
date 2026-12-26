@@ -75,6 +75,7 @@ struct NextTrainProvider: TimelineProvider {
 
 struct NextTrainWidgetView: View {
     let entry: NextTrainEntry
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -82,16 +83,16 @@ struct NextTrainWidgetView: View {
                 LineBadgeView(text: entry.badge, colorHex: entry.colorHex, fgHex: entry.fgHex, size: 20)
                 Text(entry.station)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Spacer(minLength: 0)
                 Text("羊城出行")
                     .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(.secondary)
             }
 
             Text(entry.direction)
                 .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.65))
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
 
             Spacer(minLength: 0)
@@ -100,19 +101,19 @@ struct NextTrainWidgetView: View {
                 Text(timerInterval: entry.date...max(entry.targetDate, entry.date.addingTimeInterval(1)), countsDown: true, showsHours: false)
                     .font(.system(size: 34, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
             } else if entry.status == "run" {
                 Text("即将到站")
                     .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(.yellow)
+                    .foregroundStyle(.orange)
             } else if entry.status == "before" {
                 Text(Fmt.longApp(entry.waitSec))
                     .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
             } else {
                 Text("今日已收车")
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(.secondary)
             }
 
             if !entry.clockTimes.isEmpty {
@@ -121,22 +122,22 @@ struct NextTrainWidgetView: View {
                         Text(t)
                             .font(.system(size: 11, weight: i == 0 ? .semibold : .regular))
                             .monospacedDigit()
-                            .foregroundStyle(i == 0 ? Color.green : .white.opacity(0.55))
+                            .foregroundStyle(i == 0 ? (scheme == .dark ? Color(hex: "#30D158") : Color(hex: "#1B9A48")) : Color.secondary)
                     }
                 }
             } else if !entry.subText.isEmpty {
                 Text(entry.subText)
                     .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
         }
         .padding(2)
         .containerBackground(for: .widget) {
             ZStack {
-                Color(hex: "#0b0b0d")
+                (scheme == .dark ? Color(hex: "#0b0b0d") : Color(hex: "#ffffff"))
                 LinearGradient(
-                    colors: [Color(hex: entry.colorHex).opacity(0.42), Color.clear],
+                    colors: [Color(hex: entry.colorHex).opacity(scheme == .dark ? 0.42 : 0.16), Color.clear],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
