@@ -403,7 +403,8 @@ struct StationExitsCard: View {
                         ExitDetailRow(ex: ex) {
                             let exact = d.hasExactExitCoord(station: station, exit: ex.e)
                             if let c = d.exitCoord(station: station, exit: ex.e) {
-                                photoTarget = ExitPhotoTarget(code: ex.e, coord: c, exact: exact)
+                                // 离线坐标为 WGS-84，腾讯地图街景 / Apple 地图需要 GCJ-02，先纠偏
+                                photoTarget = ExitPhotoTarget(code: ex.e, coord: CoordTransform.wgs2gcj(c), exact: exact)
                             }
                         }
                         if i < shown.count - 1 {
@@ -462,7 +463,7 @@ struct StationExitsCard: View {
             let exact = d.hasExactExitCoord(station: station, exit: code)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 if photoTarget == nil {
-                    photoTarget = ExitPhotoTarget(code: code, coord: c, exact: exact)
+                    photoTarget = ExitPhotoTarget(code: code, coord: CoordTransform.wgs2gcj(c), exact: exact)
                 }
             }
             #endif

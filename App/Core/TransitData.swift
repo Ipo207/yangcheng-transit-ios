@@ -349,6 +349,12 @@ final class TransitData {
         stationDirectory.first { $0.name == name }
     }
 
+    /// 广州地铁车站编号：该站在所属线路上的序号，两位数字（如 1 号线西塱为 "01"，6 号线长湴为 "22"）
+    func stationCode(routeId: String, station: String) -> String {
+        guard let r = routeById[routeId], let idx = r.stations.firstIndex(where: { $0.name == station }) else { return "" }
+        return String(format: "%02d", idx + 1)
+    }
+
     /// 换乘直达：3 号线 / 14 号线自动区分主线与支线
     func resolveTransferRoute(lineId: String, stationName: String) -> String {
         for candidate in [lineId, lineId + "z"] {

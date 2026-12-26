@@ -375,7 +375,7 @@ struct AboutSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("数据说明").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
-                    Text("羊城出行 · iOS 原生版 v1.6.0（SwiftUI + MapKit + 腾讯街景 + ActivityKit + WidgetKit）")
+                    Text("羊城出行 · iOS 原生版 v1.7.0（SwiftUI + MapKit + 腾讯街景 + ActivityKit + WidgetKit）")
                         .font(.system(size: 12.5))
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -386,11 +386,12 @@ struct AboutSheet: View {
                 AboutRow(label: "预留站点", value: "12 号线中段（景泰—东湖）与 13 号线二期西段（鸦岗—天河公园）已预留，12 月 30 日开通当日自动启用，换乘关系与首末班倒计时同步生效。")
                 AboutRow(label: "出入口详情", value: "已收录 \(d.exitsStationCount) 座车站、\(d.exitsTotal) 个出入口的周边道路 / 地标 / 设施（更新于 \(d.exitsUpdated)，离线内置），在站点详情页查看。点出口右侧相机按钮可看该出口实景街景：Apple 街景（Look Around）不覆盖中国大陆，广州改用腾讯地图街景（下方填 Key 后可用，支持北 / 东 / 南 / 西转向查看）。")
                 streetViewKeyCard
+                AboutRow(label: "列车状态", value: "地图页按离线时刻表（首末班、行车间隔、站间时长）实时推算每一列车的当前位置：沿线显示线路色列车图标（每 2 秒刷新），底部卡片显示两个方向的在线列车数与最远一列所在区间；「全市」模式一次画出 19 条线路全网折线与换乘站并统计全网在线列车数。这是时刻表推算，不是列车实时定位。换乘选站页采用广州地铁风格「药丸」车站编号（线路号｜站序号，如 6|22 长湴）。")
                 AboutRow(label: "快慢车", value: "14 号线（快车 13 站）、21 号线（快车 10 站）、18 号线（快车 6 站）开行快车与慢车：线路详情页、站点详情页与地图均同时标注「快」快车停靠站与「慢」慢车停靠站。")
-                AboutRow(label: "地图坐标", value: "站点与出口为离线内置坐标（OpenStreetMap，333 座车站 + 918 个出口，更新于 2026-12-26），线路图不再因在线检索错位；换乘规划按坐标估算里程与票价（广州地铁按里程计价，羊城通 / 乘车码 9.5 折）。")
+                AboutRow(label: "地图坐标", value: "站点与出口为离线内置坐标（OpenStreetMap，333 座车站 + 918 个出口，更新于 2026-12-26）。OSM 为 WGS-84 坐标，而 Apple 地图在中国大陆使用高德 GCJ-02 底图，现已统一做 WGS-84 → GCJ-02 纠偏，站点标记、线路折线、出口街景位置都不再偏移；换乘规划按坐标估算里程与票价（广州地铁按里程计价，羊城通 / 乘车码 9.5 折）。")
                 AboutRow(label: "苹果官方 API", value: "SwiftUI + Liquid Glass（iOS 26 glassEffect 卡片 / 玻璃按钮 / 系统悬浮标签栏）· MapKit（Apple 地图站点检索、折线与步行导航）· CoreLocation（定位）· ActivityKit（灵动岛 / 锁屏倒计时）· WidgetKit（主屏小组件）· Foundation Text(timerInterval:) 系统计时器")
                 AboutRow(label: "公开数据接口", value: "公交线路与实时到站：车来了（chelaile）公开 H5 接口（cityId=040，免密钥）；天气：Open-Meteo；出口街景：腾讯地图街景静态图 API（腾讯位置服务 Key）；离线坐标底图数据：OpenStreetMap（Overpass）。")
-                AboutRow(label: "关于本版", value: "v1.6.0：① 修复出口街景加载 —— Apple 街景不覆盖中国大陆，改用腾讯地图街景（App 内粘贴一次免费 Key 即可，支持北 / 东 / 南 / 西四向与左右转动，自动缓存）；② 打开 App 先定位，按最近地铁站自动上灵动岛 / 锁屏，同时显示两个方向的到达剩余时间，前台每 20 秒刷新；③ 灵动岛紧凑态显示较快方向的倒计时，展开态与锁屏卡片显示双方向 + 后两班 / 首班时间。")
+                AboutRow(label: "关于本版", value: "v1.7.0：修复地图站点偏移（WGS-84 → GCJ-02 纠偏）；地图新增列车运行状态（实时列车图标 + 双方向在线列车数与运行区间）；地图新增「全市」全网地图；换乘选站页换成广州地铁「药丸」车站编号标识。\nv1.6.0：① 修复出口街景加载 —— Apple 街景不覆盖中国大陆，改用腾讯地图街景（App 内粘贴一次免费 Key 即可，支持北 / 东 / 南 / 西四向与左右转动，自动缓存）；② 打开 App 先定位，按最近地铁站自动上灵动岛 / 锁屏，同时显示两个方向的到达剩余时间，前台每 20 秒刷新；③ 灵动岛紧凑态显示较快方向的倒计时，展开态与锁屏卡片显示双方向 + 后两班 / 首班时间。")
                 AboutRow(label: "开源地址", value: "GitHub · Ipo207/yangcheng-transit-ios")
             }
             .padding(20)

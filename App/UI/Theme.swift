@@ -126,6 +126,50 @@ struct LineBadge: View {
     }
 }
 
+// MARK: - 广州地铁「药丸」标识（线路号｜车站编号，如 6|22 为长湴）
+
+struct StationCodePill: View {
+    let lineBadge: String
+    let color: String
+    let fg: String
+    /// 两位车站编号（如 "22"）；为空时只显示线路号（线路筛选胶囊）
+    var code: String = ""
+    var height: CGFloat = 26
+
+    private var lineFont: CGFloat {
+        let c = lineBadge.count
+        let r: CGFloat = c >= 3 ? 0.40 : (c == 2 ? 0.46 : 0.56)
+        return height * r
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(lineBadge)
+                .font(.system(size: lineFont, weight: .heavy, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .padding(.leading, height * (code.isEmpty ? 0.36 : 0.30))
+                .padding(.trailing, height * (code.isEmpty ? 0.36 : 0.16))
+            if !code.isEmpty {
+                Rectangle()
+                    .fill(Color(hex: fg).opacity(0.55))
+                    .frame(width: 1, height: height * 0.54)
+                Text(code)
+                    .font(.system(size: height * 0.5, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.leading, height * 0.18)
+                    .padding(.trailing, height * 0.32)
+            }
+        }
+        .foregroundStyle(Color(hex: fg))
+        .frame(height: height)
+        .fixedSize(horizontal: true, vertical: false)
+        .background(Capsule().fill(Color(hex: color)))
+    }
+}
+
 // MARK: - 标签
 
 enum PillStyle {

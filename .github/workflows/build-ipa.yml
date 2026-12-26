@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.6.0 · iOS 原生版（未签名 IPA）。本版更新：① 修复出口街景加载 —— Apple 街景（Look Around）不覆盖中国大陆，出口相机按钮改用腾讯地图街景静态图：在广州出口街景页或「数据说明」里粘贴一次腾讯位置服务 Key（lbs.qq.com 免费申请，勾选 WebServiceAPI）即可加载实景照片，支持北 / 东 / 南 / 西四向与左右转动，自动缓存；未填 Key 时页内直接引导申请，仍可跳 Apple 地图；② 打开 App 先申请定位，按当前位置找到最近地铁站，自动在灵动岛 / 锁屏开启双方向实时活动，同时显示两个方向的到达剩余时间（附后两班 / 首班时间、距你多远），前台每 20 秒刷新，回到前台自动重算；③ 灵动岛紧凑态显示较快方向的倒计时，展开态与锁屏卡片显示双方向；④ 修复 v1.6.0 已知问题并保持全市 1345 条公交 + 实时到站。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
-          if gh release view v1.6.0 >/dev/null 2>&1; then
-            gh release edit v1.6.0 --title "羊城出行 v1.6.0（iOS 原生 · 双方向灵动岛 · 出口街景 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.7.0 · iOS 原生版（未签名 IPA）。本版更新：① 修复地图站点偏移：离线 OSM 坐标是 WGS-84，而 Apple 地图 / 腾讯地图在中国大陆使用 GCJ-02 底图，现已全部统一做 WGS-84 → GCJ-02 纠偏（站点标记、线路折线、出口街景、附近站点、跳转 Apple 地图），不再整体偏移 300–600 米；② 地图加入列车运行状态：按离线时刻表实时推算每一列车的当前位置（彩色列车图标沿线移动，每 2 秒刷新），并在底部卡片显示两个方向的在线列车数与最远一列所在区间；③ 地图加入「全市」模式：一次画出 19 条线路全网折线 + 换乘站，显示全网在线列车数，点选线路可回到单线列车视图；④ 换乘选站页左侧线路徽标换成广州地铁官方风格「药丸」车站编号标识（线路号｜站序号，如 6|22 长湴）；⑤ 保留 v1.7.0 的腾讯街景出口照片（App 内填一次免费 Key）与启动定位最近地铁站双方向灵动岛倒计时。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
+          if gh release view v1.7.0 >/dev/null 2>&1; then
+            gh release edit v1.7.0 --title "羊城出行 v1.7.0（iOS 原生 · 地图纠偏 · 列车状态 · 全市地图 · 药丸标识 · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.6.0 --title "羊城出行 v1.6.0（iOS 原生 · 双方向灵动岛 · 出口街景 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.7.0 --title "羊城出行 v1.7.0（iOS 原生 · 地图纠偏 · 列车状态 · 全市地图 · 药丸标识 · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.6.0 "$IPA" --clobber
+          gh release upload v1.7.0 "$IPA" --clobber
 
   screenshots:
     runs-on: macos-15

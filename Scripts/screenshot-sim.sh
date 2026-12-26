@@ -181,6 +181,7 @@ shoot 08-hours -hours 1
 shoot 13-buslist -tab bus
 shoot 14-busnearby -tab bus -nearbyBus
 shoot 15-live -liveStation "淘金"
+shoot 16-allmap -map all
 
 ls -lh "$OUT_DIR"
 

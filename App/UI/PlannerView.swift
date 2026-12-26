@@ -493,7 +493,15 @@ struct StationPickerSheet: View {
                                 } label: {
                                     HStack(spacing: 10) {
                                         if let first = it.lines.first {
-                                            LineBadge(text: first.badge, color: first.color, fg: first.fg, size: 26)
+                                            // 广州地铁风格「药丸」车站编号：线路号｜站序号
+                                            StationCodePill(
+                                                lineBadge: first.badge,
+                                                color: first.color,
+                                                fg: first.fg,
+                                                code: d.stationCode(routeId: first.routeId, station: it.name),
+                                                height: 28
+                                            )
+                                            .frame(width: 68, alignment: .leading)
                                         }
                                         Text(it.name)
                                             .font(.system(size: 16, weight: .semibold))
@@ -501,7 +509,13 @@ struct StationPickerSheet: View {
                                         Spacer(minLength: 4)
                                         HStack(spacing: 4) {
                                             ForEach(Array(it.lines.dropFirst().prefix(3))) { l in
-                                                LineBadge(text: l.badge, color: l.color, fg: l.fg, size: 18)
+                                                StationCodePill(
+                                                    lineBadge: l.badge,
+                                                    color: l.color,
+                                                    fg: l.fg,
+                                                    code: d.stationCode(routeId: l.routeId, station: it.name),
+                                                    height: 20
+                                                )
                                             }
                                         }
                                         Image(systemName: "chevron.right")
@@ -540,7 +554,7 @@ struct StationPickerSheet: View {
         } label: {
             HStack(spacing: 5) {
                 if let r = route {
-                    Circle().fill(Color(hex: r.color)).frame(width: 8, height: 8)
+                    StationCodePill(lineBadge: r.badge, color: r.color, fg: r.fg, height: 20)
                 }
                 Text(title)
                     .font(.system(size: 12.5, weight: active ? .bold : .medium))

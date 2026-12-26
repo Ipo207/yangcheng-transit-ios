@@ -75,8 +75,11 @@ final class StationGeocoder: ObservableObject {
         c.latitude >= 22.5 && c.latitude <= 23.6 && c.longitude >= 112.8 && c.longitude <= 113.9
     }
 
+    /// 返回可直接放到 Apple 地图上的坐标（GCJ-02）：离线 OSM 坐标先纠偏，Apple 检索结果本身就是 GCJ-02
     func coordinate(for name: String) async -> CLLocationCoordinate2D? {
-        if let c = TransitData.shared.stationCoord(name) { return c }
+        if let c = TransitData.shared.stationCoord(name) {
+            return CoordTransform.wgs2gcj(c)
+        }
         if let c = cache[name] { return c }
         let req = MKLocalSearch.Request()
         req.naturalLanguageQuery = "\(name)地铁站 广州"
@@ -120,6 +123,13 @@ private struct MapStationTarget: Identifiable {
     var id: String { "\(routeId)-\(index)" }
 }
 
+/// 全市地图模式：一条线路的折线
+struct AllLinePolyline: Identifiable {
+    let id: String
+    let colorHex: String
+    let coords: [CLLocationCoordinate2D]
+}
+
 // MARK: - 地图页（Apple 地图 + 定位）
 
 struct MapExplorerView: View {
@@ -140,12 +150,20 @@ struct MapExplorerView: View {
     @State private var resolveTask: Task<Void, Never>? = nil
     @State private var didAutoResolve: Bool = false
     @State private var stationSheet: MapStationTarget? = nil
+    // 列车运行状态（按时刻表实时推算）+ 全市地图
+    static let allId = "__all__"
+    @State private var trains: [SimTrain] = []
+    @State private var trainStatus: [TrainDirStatus] = []
+    @State private var trainTimer: Task<Void, Never>? = nil
+    @State private var allPolylines: [AllLinePolyline] = []
+    @State private var allPins: [MapPin] = []
+    @State private var allOnlineCount: Int = 0
 
     init(initialRouteId: String?, app: AppState, favs: FavoritesStore) {
         self.initialRouteId = initialRouteId
         _app = ObservedObject(wrappedValue: app)
         _favs = ObservedObject(wrappedValue: favs)
-        let rid = initialRouteId ?? "1"
+        let rid = (initialRouteId == "all" ? Self.allId : initialRouteId) ?? "1"
         _selectedRouteId = State(initialValue: rid)
         let r = MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: 23.1291, longitude: 113.2644),
@@ -180,24 +198,36 @@ struct MapExplorerView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Theme.card)
         }
+        .onDisappear {
+            trainTimer?.cancel()
+            resolveTask?.cancel()
+        }
     }
+
+    private var isAllCity: Bool { selectedRouteId == Self.allId }
+
+    private var currentPins: [MapPin] { isAllCity ? allPins : pins }
 
     private var selectedPin: MapPin? {
         guard let n = selectedName else { return nil }
-        return pins.first { $0.name == n }
+        return currentPins.first { $0.name == n }
     }
 
     private var visibleLabels: Set<String> {
         var out = Set<String>()
-        if let s = selectedName, pins.contains(where: { $0.name == s }) { out.insert(s) }
+        let list = currentPins
+        if let s = selectedName, list.contains(where: { $0.name == s }) { out.insert(s) }
         let lonSpan = max(region.span.longitudeDelta, 0.0008)
         let latSpan = max(region.span.latitudeDelta, 0.0008)
-        let ordered = pins.sorted { a, b in
+        // 全市模式站点很密：放大到一定级别、或点选了换乘站时才显示站名
+        let allowLabels = !isAllCity || lonSpan < 0.16
+        let ordered = list.sorted { a, b in
             priority(a) > priority(b)
         }
         var placed: [CLLocationCoordinate2D] = []
         for p in ordered where p.isOpen {
             if out.contains(p.name) { placed.append(p.coordinate); continue }
+            if !allowLabels { continue }
             let clash = placed.contains { q in
                 abs(q.longitude - p.coordinate.longitude) < lonSpan * 0.19 &&
                 abs(q.latitude - p.coordinate.latitude) < latSpan * 0.034
@@ -223,23 +253,50 @@ struct MapExplorerView: View {
         return Map(position: $camera) {
             UserAnnotation()
 
-            if pins.count >= 2, let route = TransitData.shared.routeById[selectedRouteId] {
-                MapPolyline(coordinates: pins.map { $0.coordinate })
-                    .stroke(Color(hex: route.color), lineWidth: 4.5)
-            }
-
-            ForEach(pins) { pin in
-                Annotation(pin.name, coordinate: pin.coordinate, anchor: .bottom) {
-                    Button {
-                        withAnimation(.snappy(duration: 0.25)) {
-                            selectedName = (selectedName == pin.name) ? nil : pin.name
-                        }
-                    } label: {
-                        pinView(pin, labeled: labels.contains(pin.name))
-                    }
-                    .buttonStyle(.plain)
+            if isAllCity {
+                ForEach(allPolylines) { pl in
+                    MapPolyline(coordinates: pl.coords)
+                        .stroke(Color(hex: pl.colorHex), lineWidth: 3.2)
                 }
-                .annotationTitles(.hidden)
+                ForEach(allPins) { pin in
+                    Annotation(pin.name, coordinate: pin.coordinate, anchor: .center) {
+                        Button {
+                            withAnimation(.snappy(duration: 0.25)) {
+                                selectedName = (selectedName == pin.name) ? nil : pin.name
+                            }
+                        } label: {
+                            pinView(pin, labeled: labels.contains(pin.name))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .annotationTitles(.hidden)
+                }
+            } else {
+                if pins.count >= 2, let route = TransitData.shared.routeById[selectedRouteId] {
+                    MapPolyline(coordinates: pins.map { $0.coordinate })
+                        .stroke(Color(hex: route.color), lineWidth: 4.5)
+                }
+
+                ForEach(pins) { pin in
+                    Annotation(pin.name, coordinate: pin.coordinate, anchor: .bottom) {
+                        Button {
+                            withAnimation(.snappy(duration: 0.25)) {
+                                selectedName = (selectedName == pin.name) ? nil : pin.name
+                            }
+                        } label: {
+                            pinView(pin, labeled: labels.contains(pin.name))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .annotationTitles(.hidden)
+                }
+
+                ForEach(trains) { t in
+                    Annotation("", coordinate: t.coordinate, anchor: .center) {
+                        trainMarker(t)
+                    }
+                    .annotationTitles(.hidden)
+                }
             }
 
             ForEach(nearby) { n in
@@ -252,6 +309,18 @@ struct MapExplorerView: View {
             region = ctx.region
         }
         .ignoresSafeArea()
+    }
+
+    /// 地图上的列车位置标记（按时刻表推算，不是实时列车定位）
+    private func trainMarker(_ t: SimTrain) -> some View {
+        let c = TransitData.shared.routeById[t.routeId]?.color ?? "#0A84FF"
+        return Image(systemName: "tram.fill")
+            .font(.system(size: 9, weight: .heavy))
+            .foregroundStyle(.white)
+            .frame(width: 20, height: 16)
+            .background(Capsule().fill(Color(hex: c)))
+            .overlay(Capsule().stroke(Color.white.opacity(0.95), lineWidth: 1.3))
+            .shadow(color: .black.opacity(0.45), radius: 2.5, y: 1)
     }
 
     @ViewBuilder
@@ -320,7 +389,18 @@ struct MapExplorerView: View {
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(.white)
             Spacer()
-            if let r = TransitData.shared.routeById[selectedRouteId] {
+            if isAllCity {
+                HStack(spacing: 4) {
+                    Image(systemName: "map.fill")
+                        .font(.system(size: 11, weight: .bold))
+                    Text("全市")
+                        .font(.system(size: 13, weight: .heavy))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Theme.accent))
+            } else if let r = TransitData.shared.routeById[selectedRouteId] {
                 LineBadge(text: r.badge, color: r.color, fg: r.fg, size: 30)
             }
         }
@@ -332,6 +412,21 @@ struct MapExplorerView: View {
     private var lineChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                Button {
+                    selectRoute(Self.allId)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "map.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("全市")
+                            .font(.system(size: 12.5, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(isAllCity ? Theme.accent : Theme.card.opacity(0.94)))
+                }
+                .buttonStyle(.plain)
                 ForEach(TransitData.shared.metro.routes) { r in
                     let hasEx = TransitData.shared.hasExpress(r.id)
                     Button {
@@ -364,7 +459,7 @@ struct MapExplorerView: View {
 
     private var bottomCard: some View {
         let d = TransitData.shared
-        let expr = d.expressInfo(selectedRouteId)
+        let expr = isAllCity ? nil : d.expressInfo(selectedRouteId)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 8) {
                 if loading {
@@ -381,6 +476,21 @@ struct MapExplorerView: View {
 
             if let pin = selectedPin {
                 selectedStationRow(pin)
+            }
+
+            if isAllCity {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "tram.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Theme.green)
+                        .padding(.top, 1)
+                    Text("全网当前约 \(allOnlineCount) 列列车运行中（按时刻表推算）；点选上方任一线路可查看列车位置与运行区间。")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else if !trainStatus.isEmpty {
+                trainStatusBlock
             }
 
             if let ex = expr, let note = ex.note {
@@ -450,7 +560,7 @@ struct MapExplorerView: View {
             }
             .buttonStyle(PressableStyle())
 
-            Text("站点与出口坐标为离线内置（OpenStreetMap），少量缺失站点用 Apple 地图补全；换乘站为白点，金色「快」为快车停靠站；放大或点按站点可看站名，点按站点后再点「站点详情」可看倒计时与出入口。")
+            Text("站点与出口坐标为离线内置（OpenStreetMap，已做 WGS-84 → GCJ-02 纠偏对齐 Apple 地图底图），少量缺失站点用 Apple 地图补全；换乘站为白点，金色「快」为快车停靠站；彩色列车图标为按时刻表推算的当前运行位置（不是实时列车定位）；点按站点可看站名与站点详情。")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -458,6 +568,53 @@ struct MapExplorerView: View {
         .padding(14)
         .glassCard()
         .padding(.bottom, 8)
+    }
+
+    private var currentRouteColor: String {
+        TransitData.shared.routeById[selectedRouteId]?.color ?? "#0A84FF"
+    }
+
+    /// 列车运行状态卡片：两个方向在线列车数与最远一列所在区间
+    private var trainStatusBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "tram.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Theme.green)
+                Text("列车运行状态（按时刻表实时推算）")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(.white)
+                Spacer(minLength: 4)
+                Text("\(trains.count) 列在线")
+                    .font(.system(size: 11, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(trains.isEmpty ? Theme.textTertiary : Theme.green)
+            }
+            ForEach(trainStatus) { st in
+                HStack(alignment: .center, spacing: 6) {
+                    Circle()
+                        .fill(Color(hex: currentRouteColor))
+                        .frame(width: 6, height: 6)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(st.label)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(st.count > 0 ? "最近区间 " + st.nearestSeg : st.nearestSeg)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Theme.textTertiary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Text("\(st.count) 列")
+                        .font(.system(size: 12, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(st.count > 0 ? Theme.eta : Theme.textTertiary)
+                }
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card2))
     }
 
     @ViewBuilder
@@ -530,6 +687,16 @@ struct MapExplorerView: View {
         selectedName = nil
         nearby = []
         resolveTask?.cancel()
+        trainTimer?.cancel()
+        trains = []
+        trainStatus = []
+        if id == Self.allId {
+            pins = []
+            selectAllCity()
+            return
+        }
+        allPolylines = []
+        allPins = []
         guard let route = TransitData.shared.routeById[id] else { return }
         let rows = TransitData.shared.routeRows(id)
         let total = rows.count
@@ -573,6 +740,75 @@ struct MapExplorerView: View {
                 s += missing > 0 ? "，\(missing) 站暂缺坐标）" : "）"
                 statusText = s
                 fitCamera(out.map { $0.coordinate })
+                startTrainLoop(routeId: id, pins: out)
+            }
+        }
+    }
+
+    /// 全市地铁图：一次性画出所有线路折线 + 换乘站，并统计全网在线列车数
+    private func selectAllCity() {
+        let d = TransitData.shared
+        loading = true
+        statusText = "正在加载全市地铁图…"
+        var polylines: [AllLinePolyline] = []
+        var stationMap: [String: MapPin] = [:]
+        for r in d.metro.routes {
+            var coords: [CLLocationCoordinate2D] = []
+            for st in r.stations {
+                guard let wgs = d.stationCoord(st.name) else { continue }
+                let c = CoordTransform.wgs2gcj(wgs)
+                coords.append(c)
+                if stationMap[st.name] == nil {
+                    let meta = d.stationMeta(st.name)
+                    stationMap[st.name] = MapPin(
+                        index: 0,
+                        name: st.name,
+                        coordinate: c,
+                        colorHex: r.color,
+                        isExpress: d.isExpressStop(routeId: r.id, station: st.name),
+                        isInterchange: (meta?.lines.count ?? 0) > 1,
+                        isOpen: d.isOpen(st)
+                    )
+                }
+            }
+            if coords.count >= 2 {
+                polylines.append(AllLinePolyline(id: r.id, colorHex: r.color, coords: coords))
+            }
+        }
+        allPolylines = polylines
+        allPins = stationMap.values.filter { $0.isInterchange }.sorted { $0.name < $1.name }
+        let now = Date()
+        var online = 0
+        for r in d.metro.routes {
+            online += TrainSimulator.onlineCount(routeId: r.id, now: now)
+        }
+        allOnlineCount = online
+        loading = false
+        statusText = "全市地铁图 · \(d.metro.routes.count) 条线路 · \(stationMap.count) 座车站（标出 \(allPins.count) 座换乘站）"
+        if !allPolylines.isEmpty {
+            fitCamera(allPolylines.flatMap { $0.coords })
+        }
+    }
+
+    /// 每 2 秒按时刻表重算一次列车当前位置与两个方向的运行状态
+    private func startTrainLoop(routeId: String, pins: [MapPin]) {
+        trainTimer?.cancel()
+        var map: [String: CLLocationCoordinate2D] = [:]
+        for p in pins where map[p.name] == nil { map[p.name] = p.coordinate }
+        let coordMap = map
+        let now0 = Date()
+        let ts0 = TrainSimulator.trains(routeId: routeId, now: now0, coord: { coordMap[$0] })
+        trains = ts0
+        trainStatus = TrainSimulator.status(routeId: routeId, trains: ts0, now: now0)
+        trainTimer = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if Task.isCancelled { break }
+                if selectedRouteId != routeId { return }
+                let now = Date()
+                let ts = TrainSimulator.trains(routeId: routeId, now: now, coord: { coordMap[$0] })
+                trains = ts
+                trainStatus = TrainSimulator.status(routeId: routeId, trains: ts, now: now)
             }
         }
     }
@@ -641,7 +877,7 @@ struct MapExplorerView: View {
             // 地铁站：离线坐标直接算距离（无网络也可用）
             for m in d.nearestStations(to: l.coordinate, limit: 3) {
                 let rid = d.stationMeta(m.name)?.lines.first?.routeId
-                list.append(NearbyStation(name: m.name, coordinate: m.coord, distance: m.distance, kind: "地铁站", routeId: rid))
+                list.append(NearbyStation(name: m.name, coordinate: CoordTransform.wgs2gcj(m.coord), distance: m.distance, kind: "地铁站", routeId: rid))
             }
             // 公交站：Apple 地图检索
             var busOK = false
