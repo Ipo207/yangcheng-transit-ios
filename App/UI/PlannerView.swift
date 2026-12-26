@@ -234,6 +234,7 @@ struct PlanResultView: View {
 
     var body: some View {
         let p = current
+        let fare = TransitData.shared.tripFare(legs: p.legs)
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 8) {
@@ -254,6 +255,18 @@ struct PlanResultView: View {
                 Text("共 \(p.totalStops) 站 · 换乘 \(p.transfers) 次 · 约 \(p.estimateMinutes) 分钟")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Theme.textSecondary)
+
+                if fare.fare > 0 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "yensign.circle.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.green)
+                        Text("票价约 ¥\(fare.fare) · 羊城通/乘车码 9.5 折 ¥\(String(format: "%.2f", fare.discount)) · 里程约 \(String(format: "%.1f", fare.km)) 公里")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
 
                 if plan.alt != nil {
                     GlassSegmented(items: ["少换乘", "少站数"], index: Binding(
@@ -362,6 +375,18 @@ struct LegCard: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                if let ex = TransitData.shared.expressInfo(leg.routeId) {
+                    let bothExpress = ex.stops.contains(leg.from) && ex.stops.contains(leg.to)
+                    HStack(spacing: 4) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(Color(hex: "#ffb020"))
+                        Text(bothExpress ? "快慢车混跑 · 起终点均为快车停靠站，可乘快车" : "快慢车混跑 · 本段仅慢车停靠，站站停")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(bothExpress ? Color(hex: "#ffb020") : Theme.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 HStack(spacing: 6) {
                     LiveDot(kind: e.live ? "" : "off")

@@ -27,7 +27,7 @@ struct RootView: View {
             BusTab(app: app, favs: favs)
                 .tabItem { Label(Tab.bus.title, systemImage: "bus.fill") }
                 .tag(Tab.bus)
-            MapTab(app: app)
+            MapTab(app: app, favs: favs)
                 .tabItem { Label(Tab.map.title, systemImage: "map.fill") }
                 .tag(Tab.map)
         }
@@ -150,10 +150,11 @@ struct BusTab: View {
 
 struct MapTab: View {
     @ObservedObject var app: AppState
+    @ObservedObject var favs: FavoritesStore
 
     var body: some View {
         NavigationStack {
-            MapExplorerView(initialRouteId: app.mapRouteId ?? "1")
+            MapExplorerView(initialRouteId: app.mapRouteId ?? "1", app: app, favs: favs)
                 .toolbar(.hidden, for: .navigationBar)
         }
     }

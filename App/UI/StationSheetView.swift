@@ -1,4 +1,5 @@
 import SwiftUI
+import MapKit
 
 struct StationSheetView: View {
     let routeId: String
@@ -86,6 +87,19 @@ struct StationSheetView: View {
 
                     GlassSegmented(items: labels, index: dirBinding)
                         .sensoryFeedback(.selection, trigger: sDir)
+
+                    if let ex = d.expressInfo(routeId), row.open {
+                        let hit = ex.stops.contains(row.name)
+                        HStack(spacing: 6) {
+                            if hit {
+                                Pill(text: "快车停靠", style: .soon)
+                                Pill(text: "慢车停靠", style: .off)
+                            } else {
+                                Pill(text: "仅慢车停靠", style: .off)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
 
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         ArrivalHeroCard(route: route, routeId: routeId, index: index, dir: sDir, now: context.date)
@@ -194,20 +208,66 @@ struct BigCountdownView: View {
     var body: some View {
         Group {
             if info.status == "before" {
-                // 距首班车：使用苹果原生倒计时文本 Text(timerInterval:countsDown:)
-                CountdownTimerText(seconds: info.waitSec, size: 52, weight: .semibold, color: .white)
+                // 距首班车：苹果原生倒计时文本 Text(timerInterval:) + 秒表环动画
+                HStack(alignment: .center, spacing: 12) {
+                    StopwatchRing(remaining: info.waitSec, size: 50, color: Color(hex: "#64D2FF"))
+                    CountdownTimerText(seconds: info.waitSec, size: 52, weight: .semibold, color: .white)
+                }
             } else if info.status == "closed" {
                 Text(info.waitBig.isEmpty ? "已收车" : info.waitBig)
                     .font(.system(size: 30, weight: .semibold))
                     .foregroundStyle(Theme.textSecondary)
             } else if info.waitSec <= 5 {
-                Text("即将到站")
-                    .font(.system(size: 40, weight: .bold))
-                    .foregroundStyle(Theme.amber)
+                HStack(alignment: .center, spacing: 12) {
+                    StopwatchRing(remaining: 5, size: 50, color: Theme.amber)
+                    Text("即将到站")
+                        .font(.system(size: 40, weight: .bold))
+                        .foregroundStyle(Theme.amber)
+                        .contentTransition(.numericText())
+                }
             } else {
-                CountdownTimerText(seconds: info.waitSec, size: 64, weight: .semibold, color: .white)
+                HStack(alignment: .center, spacing: 14) {
+                    StopwatchRing(remaining: info.waitSec, size: 58, color: Theme.eta)
+                    CountdownTimerText(seconds: info.waitSec, size: 64, weight: .semibold, color: .white)
+                }
             }
         }
+    }
+}
+
+/// 秒表环动画：圆环随剩余时间平滑收缩，内圈「秒针」每秒旋转一圈（TimelineView(.animation) 逐帧驱动）
+struct StopwatchRing: View {
+    let remaining: Double
+    var size: CGFloat = 50
+    var color: Color = Theme.accent
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: remaining <= 0)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            let frac = t - t.rounded(.down)                // 当前这一秒的进度 0 → 1
+            let start = max(1, remaining)
+            let smoothLeft = max(0, start - frac)         // 平滑递减的剩余秒
+            let progress = min(1, max(0, smoothLeft / start))
+            ZStack {
+                Circle()
+                    .stroke(Color.white.opacity(0.12), lineWidth: 4)
+                Circle()
+                    .trim(from: 0, to: CGFloat(max(0.02, progress)))
+                    .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                // 秒针：每秒顺时针扫一圈，模拟秒表
+                Capsule()
+                    .fill(color)
+                    .frame(width: 2.2, height: size * 0.34)
+                    .offset(y: -size * 0.17)
+                    .rotationEffect(.degrees(frac * 360))
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 4, height: 4)
+            }
+            .frame(width: size, height: size)
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -309,9 +369,11 @@ struct StationExitsCard: View {
     @State private var expanded = false
 
     private let collapsedCount = 5
+    @State private var photoTarget: ExitPhotoTarget? = nil
 
     var body: some View {
-        let list = TransitData.shared.exits(for: station)
+        let d = TransitData.shared
+        let list = d.exits(for: station)
         let shown = (expanded || list.count <= collapsedCount + 2) ? list : Array(list.prefix(collapsedCount))
 
         VStack(alignment: .leading, spacing: 10) {
@@ -337,7 +399,12 @@ struct StationExitsCard: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(shown.enumerated()), id: \.offset) { i, ex in
-                        ExitDetailRow(ex: ex)
+                        ExitDetailRow(ex: ex) {
+                            let exact = d.hasExactExitCoord(station: station, exit: ex.e)
+                            if let c = d.exitCoord(station: station, exit: ex.e) {
+                                photoTarget = ExitPhotoTarget(code: ex.e, coord: c, exact: exact)
+                            }
+                        }
                         if i < shown.count - 1 {
                             Divider()
                                 .overlay(Color.white.opacity(0.08))
@@ -368,7 +435,7 @@ struct StationExitsCard: View {
             }
 
             if !list.isEmpty, let updated = TransitData.shared.exitsUpdated.nilIfEmpty {
-                Text("出入口数据更新于 \(updated)")
+                Text("出入口数据更新于 \(updated) · 点右侧相机查看出口街景")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.textTertiary)
             }
@@ -376,11 +443,35 @@ struct StationExitsCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard(corner: 22, radius: 14)
+        .sheet(item: $photoTarget) { t in
+            ExitPhotoSheet(station: station, target: t)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.bg)
+        }
+        .onAppear {
+            #if DEBUG
+            // 仅 Debug：供 CI 模拟器截图时直接弹出指定出口的街景页（-photoExit A）
+            guard photoTarget == nil else { return }
+            let args = ProcessInfo.processInfo.arguments
+            guard let i = args.firstIndex(of: "-photoExit"), i + 1 < args.count else { return }
+            let code = args[i + 1]
+            let d = TransitData.shared
+            guard let c = d.exitCoord(station: station, exit: code) else { return }
+            let exact = d.hasExactExitCoord(station: station, exit: code)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                if photoTarget == nil {
+                    photoTarget = ExitPhotoTarget(code: code, coord: c, exact: exact)
+                }
+            }
+            #endif
+        }
     }
 }
 
 private struct ExitDetailRow: View {
     let ex: StationExit
+    var onPhoto: () -> Void = {}
 
     private var isLetter: Bool {
         ex.e.count <= 2 && !ex.e.isEmpty && ex.e.unicodeScalars.allSatisfy { $0.isASCII }
@@ -422,8 +513,157 @@ private struct ExitDetailRow: View {
             .padding(.top, 1)
 
             Spacer(minLength: 0)
+
+            Button(action: onPhoto) {
+                Image(systemName: "photo.on.rectangle.angled")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Color.white.opacity(0.08)))
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("查看 \(ex.e) 出口照片")
         }
         .padding(.vertical, 9)
+    }
+}
+
+// MARK: - 出口照片（Apple 地图 Look Around 街景）
+
+struct ExitPhotoTarget: Identifiable {
+    let id = UUID()
+    let code: String
+    let coord: CLLocationCoordinate2D
+    let exact: Bool
+}
+
+struct ExitPhotoSheet: View {
+    let station: String
+    let target: ExitPhotoTarget
+    @Environment(\.dismiss) private var dismiss
+    @State private var scene: MKLookAroundScene? = nil
+    @State private var loading = true
+
+    private var isLetter: Bool {
+        target.code.count <= 2 && !target.code.isEmpty && target.code.unicodeScalars.allSatisfy { $0.isASCII }
+    }
+
+    private var exitTitle: String {
+        isLetter ? "\(target.code) 出口" : target.code
+    }
+
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            VStack(spacing: 0) {
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(station) · \(exitTitle) 街景")
+                            .font(.system(size: 19, weight: .bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        Text(target.exact ? "按出口位置查看 Apple 地图 Look Around 街景" : "该出口暂无精确坐标，按站点位置查看街景")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Theme.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 4)
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Theme.textSecondary)
+                            .frame(width: 34, height: 34)
+                            .contentShape(Circle())
+                            .liquidGlassCircle(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 18)
+                .padding(.bottom, 12)
+
+                ZStack {
+                    if let s = scene {
+                        LookAroundPreview(initialScene: s, allowsMotion: true)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if loading {
+                        VStack(spacing: 10) {
+                            ProgressView().tint(.white)
+                            Text("正在获取 Apple 地图街景…")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        VStack(spacing: 12) {
+                            Map(initialPosition: .region(MKCoordinateRegion(
+                                center: target.coord,
+                                span: MKCoordinateSpan(latitudeDelta: 0.004, longitudeDelta: 0.004)
+                            ))) {
+                                Marker("\(station) \(exitTitle)", coordinate: target.coord)
+                                    .tint(Theme.accent)
+                            }
+                            .interactionModes([])
+                            .frame(height: 260)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            Text("该位置暂无 Apple 街景照片，已显示出口地图位置；可点下方按钮在 Apple 地图中查看")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.textSecondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 24)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .padding(.horizontal, 16)
+
+                Button {
+                    openMaps()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "map.fill")
+                        Text("在 Apple 地图中打开该出口")
+                    }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(Capsule().fill(Theme.accent))
+                }
+                .buttonStyle(PressableStyle())
+                .padding(.horizontal, 18)
+                .padding(.top, 14)
+                .padding(.bottom, 8)
+
+                Text("街景照片来自 Apple 地图 Look Around 公开数据，仅供参考，以现场为准")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textTertiary)
+                    .padding(.bottom, 14)
+            }
+        }
+        .task { await loadScene() }
+    }
+
+    private func loadScene() async {
+        let req = MKLookAroundSceneRequest(coordinate: target.coord)
+        let s = try? await req.scene
+        await MainActor.run {
+            scene = s
+            loading = false
+        }
+    }
+
+    private func openMaps() {
+        let placemark = MKPlacemark(coordinate: target.coord)
+        let item = MKMapItem(placemark: placemark)
+        item.name = "\(station) \(exitTitle)"
+        item.openInMaps(launchOptions: [
+            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking
+        ])
     }
 }
 

@@ -31,6 +31,7 @@ struct LineDetailView: View {
         let openCount = rows.filter { $0.open }.count
         let reserved = rows.count - openCount
         let openInfo = d.lineOpenInfo(route.id)
+        let express = d.expressInfo(route.id)
         let labels: [String] = route.ring == true ? ["内环", "外环"] : ["往 \(term.to)", "往 \(term.from)"]
         var note = route.note ?? ""
         if reserved == 0 && route.id == "13" { note = "二期西段已开通 · 全线 \(term.from) ⇄ \(term.to)" }
@@ -40,17 +41,41 @@ struct LineDetailView: View {
             AuroraBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    LineHero(route: route, term: term, total: rows.count, openCount: openCount, reserved: reserved, openInfo: openInfo, note: note)
+                    LineHero(route: route, term: term, total: rows.count, openCount: openCount, reserved: reserved, openInfo: openInfo, note: note, express: express)
 
                     GlassSegmented(items: labels, index: $dirIdx)
                         .sensoryFeedback(.selection, trigger: dirIdx)
+
+                    if let ex = express {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Color(hex: "#ffb020"))
+                                .padding(.top, 2)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("快慢车混跑 · 快车停靠 \(ex.stops.count) 站")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                if let n = ex.note {
+                                    Text(n)
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(Theme.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .glassCard(corner: 18, tint: Color(hex: "#ffb020"), radius: 10)
+                    }
 
                     HStack(alignment: .firstTextBaseline) {
                         Text("站点与到站时间")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(Theme.textSecondary)
                         Spacer()
-                        Text("右侧为下一班列车到达本站的预估时间")
+                        Text(express == nil ? "右侧为下一班列车到达本站的预估时间" : "「快」快车停靠 ·「慢」慢车停靠")
                             .font(.system(size: 10.5))
                             .foregroundStyle(Theme.textTertiary)
                     }
@@ -64,7 +89,9 @@ struct LineDetailView: View {
                                     row: row,
                                     isLast: row.index == rows.count - 1,
                                     colorHex: route.color,
-                                    info: row.open ? ScheduleEngine.arrInfo(route.id, row.index, dirIdx, now) : nil
+                                    info: row.open ? ScheduleEngine.arrInfo(route.id, row.index, dirIdx, now) : nil,
+                                    showExpress: express != nil,
+                                    isExpressStop: express?.stops.contains(row.name) ?? false
                                 )
                                 .contentShape(Rectangle())
                                 .onTapGesture {
@@ -139,6 +166,7 @@ struct LineHero: View {
     let reserved: Int
     let openInfo: OpenInfo?
     let note: String
+    var express: ExpressRouteInfo? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -161,6 +189,9 @@ struct LineHero: View {
                 MetaChip(text: "已运营 \(openCount) 站")
                 if reserved > 0 {
                     MetaChip(text: "预留 \(reserved) 站" + (openInfo.map { " · \($0.label)开通" } ?? ""), style: .soon)
+                }
+                if let ex = express {
+                    MetaChip(text: "快慢车 · 快车停靠 \(ex.stops.count) 站", style: .soon)
                 }
             }
             if !note.isEmpty {
@@ -189,6 +220,24 @@ struct StationRow: View {
     let isLast: Bool
     let colorHex: String
     let info: ArrInfo?
+    var showExpress: Bool = false
+    var isExpressStop: Bool = false
+
+    private var expressTag: some View {
+        Text("快")
+            .font(.system(size: 9.5, weight: .heavy))
+            .foregroundStyle(Color(hex: "#1c1300"))
+            .frame(width: 17, height: 17)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(hex: "#ffb020")))
+    }
+
+    private var localTag: some View {
+        Text("慢")
+            .font(.system(size: 9.5, weight: .bold))
+            .foregroundStyle(Theme.textSecondary)
+            .frame(width: 17, height: 17)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.10)))
+    }
 
     var body: some View {
         HStack(alignment: .center, spacing: 6) {
@@ -199,11 +248,19 @@ struct StationRow: View {
                 .foregroundStyle(Theme.textTertiary)
                 .frame(width: 24, alignment: .leading)
             VStack(alignment: .leading, spacing: 5) {
-                Text(row.name)
-                    .font(.system(size: 16, weight: row.open ? .semibold : .medium))
-                    .foregroundStyle(row.open ? Color.white : Color.white.opacity(0.4))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                HStack(spacing: 5) {
+                    Text(row.name)
+                        .font(.system(size: 16, weight: row.open ? .semibold : .medium))
+                        .foregroundStyle(row.open ? Color.white : Color.white.opacity(0.4))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    if showExpress && row.open {
+                        if isExpressStop {
+                            expressTag
+                        }
+                        localTag
+                    }
+                }
                 if !row.transfers.isEmpty || !row.tag.isEmpty {
                     HStack(spacing: 4) {
                         ForEach(row.transfers) { t in
@@ -235,6 +292,11 @@ struct StationRow: View {
                 .fill(row.open ? Color(hex: colorHex) : Color.white.opacity(0.18))
                 .frame(width: 11, height: 11)
                 .overlay(Circle().stroke(Color.white.opacity(row.open ? 0.9 : 0.3), lineWidth: 1.6))
+                .overlay(
+                    Circle()
+                        .stroke(showExpress && isExpressStop && row.open ? Color(hex: "#ffb020") : Color.clear, lineWidth: 2)
+                        .padding(-2.5)
+                )
             if isLast {
                 Spacer(minLength: 0)
             } else {

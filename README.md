@@ -7,8 +7,17 @@
 ## 下载 IPA
 
 - Releases：<https://github.com/Ipo207/yangcheng-transit-ios/releases/latest>
-- 产物：`YangchengTransit-1.3.0-unsigned.ipa`（**未签名**）
+- 产物：`YangchengTransit-1.4.0-unsigned.ipa`（**未签名**）
 - 安装（自签）：Windows / Mac 用 **Sideloadly / AltStore / 爱思助手** 等，用你自己的 Apple ID 签名安装（免费账号 7 天需重签，付费开发者 1 年）；越狱 / TrollStore 设备可直接安装。
+
+## v1.4.0 更新
+
+- **全新 App 图标**：极简纯白地铁车头 + 轨道环线，替代原来的 3D 玻璃列车图标。
+- **秒表动画**：站点倒计时旁新增秒表环（秒针每秒扫一圈、圆环随剩余时间平滑收缩，底层仍是苹果 `Text(timerInterval:)`），首页时钟带滚动秒数动画。
+- **地图修复**：站点改用离线 OpenStreetMap 坐标（333 站，含 918 个出口坐标），线路不再错位；站名标签自动避让、放大后显示全部站名，换乘站白点、快车停靠站金圈，点按站点可看站名并进入「站点详情」。
+- **快慢车标注**：14 号线（快车 13 站）、21 号线（快车 10 站）、18 号线（快车 6 站）在线路页、站点页、地图同时标注「快」快车停靠站与「慢」慢车停靠站；换乘规划页提示该段能否乘快车。
+- **出入口照片 / 街景**：每个出口右侧相机按钮，用苹果 **MapKit Look Around**（`MKLookAroundSceneRequest` + `LookAroundPreview`）按出口精确坐标展示街景照片，无街景时显示出口地图位置并可跳转 Apple 地图。
+- **更多功能**：换乘规划按坐标估算里程与票价（广州地铁按里程计价 + 羊城通 9.5 折）；附近地铁站改为离线坐标计算（无网也能算距离），公交站仍由 Apple 地图检索。
 
 ## v1.3.0 更新
 
@@ -62,7 +71,7 @@ App/
   YangchengTransitApp / UI/RootView.swift   入口 + 原生 TabView 导航
   Core/                         Models / TransitData / ScheduleEngine / FavoritesStore / AppState / LiveActivityManager / WeatherService
   UI/                           Theme / HomeView / HomeCards / MetroListView / LineDetailView / StationSheetView / PlannerView / BusViews / HoursView / MapExplorerView
-  Resources/                    metro.json / timetable.json / bus.json（由腕表版数据转换）+ exits.json（站点出入口，仅主 App 打包）
+  Resources/                    metro.json / timetable.json / bus.json（由腕表版数据转换）+ exits.json（站点出入口）+ coords.json（离线站点 / 出口坐标）+ express.json（快慢车），后三者仅主 App 打包
   Assets.xcassets/              AppIcon（1024）等
 Shared/                         ColorHex / ArrivalActivityAttributes
 Widgets/                        ArrivalWidgets.swift（Live Activity）+ NextTrainWidget.swift（主屏小组件）

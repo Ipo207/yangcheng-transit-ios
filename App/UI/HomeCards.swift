@@ -51,7 +51,10 @@ struct NextTrainCard: View {
 
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             if running {
-                                CountdownTimerText(seconds: info.waitSec, size: 46, weight: .semibold, color: .white)
+                                HStack(alignment: .center, spacing: 8) {
+                                    StopwatchRing(remaining: info.waitSec, size: 34, color: Theme.green)
+                                    CountdownTimerText(seconds: info.waitSec, size: 46, weight: .semibold, color: .white)
+                                }
                             } else if info.status == "before" {
                                 Text(Fmt.longApp(info.waitSec))
                                     .font(.system(size: 30, weight: .semibold))

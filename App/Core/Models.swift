@@ -150,6 +150,29 @@ struct ExitsData: Decodable {
     let stations: [String: [StationExit]]
 }
 
+/// 离线站点与出口坐标（App/Resources/coords.json，来源 OpenStreetMap）
+struct CoordsData: Decodable {
+    let updated: String?
+    let source: String?
+    /// 站名 -> [纬度, 经度]
+    let stations: [String: [Double]]
+    /// 站名 -> [出口编号: [纬度, 经度]]
+    let exits: [String: [String: [Double]]]
+}
+
+/// 快慢车信息（App/Resources/express.json）：有快车的线路里，快车停靠哪些站
+struct ExpressRouteInfo: Decodable {
+    let label: String?
+    let localLabel: String?
+    let stops: [String]
+    let note: String?
+}
+
+struct ExpressData: Decodable {
+    let updated: String?
+    let routes: [String: ExpressRouteInfo]
+}
+
 struct PlanLeg: Identifiable, Hashable {
     var id: String { routeId + "|" + from + "|" + to }
     let routeId: String

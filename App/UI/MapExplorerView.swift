@@ -60,7 +60,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     }
 }
 
-// MARK: - 站点坐标检索（优先 Apple 地图 MKLocalSearch，失败时回退 OpenStreetMap Nominatim 公开接口）
+// MARK: - 站点坐标补全（离线 OpenStreetMap 优先，缺失时用 Apple 地图 MKLocalSearch）
 
 @MainActor
 final class StationGeocoder: ObservableObject {
@@ -68,7 +68,6 @@ final class StationGeocoder: ObservableObject {
 
     private var cache: [String: CLLocationCoordinate2D] = [:]
     private let guangzhou = CLLocationCoordinate2D(latitude: 23.1291, longitude: 113.2644)
-    private var lastNominatim: Date = .distantPast
 
     private init() {}
 
@@ -77,56 +76,17 @@ final class StationGeocoder: ObservableObject {
     }
 
     func coordinate(for name: String) async -> CLLocationCoordinate2D? {
+        if let c = TransitData.shared.stationCoord(name) { return c }
         if let c = cache[name] { return c }
         let req = MKLocalSearch.Request()
         req.naturalLanguageQuery = "\(name)地铁站 广州"
         req.region = MKCoordinateRegion(center: guangzhou, span: MKCoordinateSpan(latitudeDelta: 0.9, longitudeDelta: 0.9))
-        var hit: CLLocationCoordinate2D? = nil
         if let resp = try? await mkLocalSearchAsync(req), let item = resp.mapItems.first {
             let c = item.placemark.coordinate
-            if inGuangzhou(c) { hit = c }
-        }
-        if hit == nil {
-            hit = await nominatim(name)
-        }
-        if let c = hit {
-            cache[name] = c
-            return c
-        }
-        return nil
-    }
-
-    /// OpenStreetMap Nominatim 公开检索（无需 Key，遵守 1 次/秒 限速，仅限广州范围）
-    private func nominatim(_ name: String) async -> CLLocationCoordinate2D? {
-        let wait = 1.05 - Date().timeIntervalSince(lastNominatim)
-        if wait > 0 {
-            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-        }
-        lastNominatim = Date()
-        var comps = URLComponents(string: "https://nominatim.openstreetmap.org/search")!
-        comps.queryItems = [
-            URLQueryItem(name: "q", value: "\(name)站 广州"),
-            URLQueryItem(name: "format", value: "jsonv2"),
-            URLQueryItem(name: "limit", value: "3"),
-            URLQueryItem(name: "accept-language", value: "zh-CN"),
-            URLQueryItem(name: "viewbox", value: "112.8,23.6,113.9,22.5"),
-            URLQueryItem(name: "bounded", value: "1")
-        ]
-        guard let url = comps.url else { return nil }
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 12
-        req.setValue("YangchengTransit/1.2 (iOS; https://github.com/Ipo207/yangcheng-transit-ios)", forHTTPHeaderField: "User-Agent")
-        guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
-        struct Item: Decodable {
-            let lat: String
-            let lon: String
-        }
-        guard let items = try? JSONDecoder().decode([Item].self, from: data) else { return nil }
-        for it in items {
-            guard let lat = Double(it.lat), let lon = Double(it.lon) else { continue }
-            let c = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-            if inGuangzhou(c) { return c }
+            if inGuangzhou(c) {
+                cache[name] = c
+                return c
+            }
         }
         return nil
     }
@@ -135,10 +95,14 @@ final class StationGeocoder: ObservableObject {
 // MARK: - 地图标注模型
 
 struct MapPin: Identifiable {
-    let id = UUID()
+    let index: Int
     let name: String
     let coordinate: CLLocationCoordinate2D
     let colorHex: String
+    var isExpress: Bool = false
+    var isInterchange: Bool = false
+    var isOpen: Bool = true
+    var id: String { name }
 }
 
 struct NearbyStation: Identifiable {
@@ -147,32 +111,48 @@ struct NearbyStation: Identifiable {
     let coordinate: CLLocationCoordinate2D
     let distance: CLLocationDistance
     var kind: String = "地铁站"
+    var routeId: String? = nil
+}
+
+private struct MapStationTarget: Identifiable {
+    let routeId: String
+    let index: Int
+    var id: String { "\(routeId)-\(index)" }
 }
 
 // MARK: - 地图页（Apple 地图 + 定位）
 
 struct MapExplorerView: View {
     let initialRouteId: String?
+    @ObservedObject var app: AppState
+    @ObservedObject var favs: FavoritesStore
 
     @StateObject private var loc = LocationManager()
     @State private var camera: MapCameraPosition
+    @State private var region: MKCoordinateRegion
     @State private var selectedRouteId: String
     @State private var pins: [MapPin] = []
+    @State private var selectedName: String? = nil
     @State private var nearby: [NearbyStation] = []
     @State private var loading: Bool = false
     @State private var nearbyLoading: Bool = false
-    @State private var statusText: String = "选择线路后，用 Apple 地图检索并标注全线站点"
+    @State private var statusText: String = "选择线路后，用内置离线坐标在 Apple 地图上标注全线站点"
     @State private var resolveTask: Task<Void, Never>? = nil
     @State private var didAutoResolve: Bool = false
+    @State private var stationSheet: MapStationTarget? = nil
 
-    init(initialRouteId: String?) {
+    init(initialRouteId: String?, app: AppState, favs: FavoritesStore) {
         self.initialRouteId = initialRouteId
+        _app = ObservedObject(wrappedValue: app)
+        _favs = ObservedObject(wrappedValue: favs)
         let rid = initialRouteId ?? "1"
         _selectedRouteId = State(initialValue: rid)
-        _camera = State(initialValue: .region(MKCoordinateRegion(
+        let r = MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: 23.1291, longitude: 113.2644),
             span: MKCoordinateSpan(latitudeDelta: 0.5, longitudeDelta: 0.5)
-        )))
+        )
+        _camera = State(initialValue: .region(r))
+        _region = State(initialValue: r)
     }
 
     var body: some View {
@@ -194,30 +174,75 @@ struct MapExplorerView: View {
                 selectRoute(selectedRouteId)
             }
         }
+        .sheet(item: $stationSheet) { t in
+            StationSheetView(routeId: t.routeId, index: t.index, initialDir: 0, app: app, favs: favs)
+                .presentationDetents([.height(640), .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.card)
+        }
+    }
+
+    private var selectedPin: MapPin? {
+        guard let n = selectedName else { return nil }
+        return pins.first { $0.name == n }
+    }
+
+    private var visibleLabels: Set<String> {
+        var out = Set<String>()
+        if let s = selectedName, pins.contains(where: { $0.name == s }) { out.insert(s) }
+        let lonSpan = max(region.span.longitudeDelta, 0.0008)
+        let latSpan = max(region.span.latitudeDelta, 0.0008)
+        let ordered = pins.sorted { a, b in
+            priority(a) > priority(b)
+        }
+        var placed: [CLLocationCoordinate2D] = []
+        for p in ordered where p.isOpen {
+            if out.contains(p.name) { placed.append(p.coordinate); continue }
+            let clash = placed.contains { q in
+                abs(q.longitude - p.coordinate.longitude) < lonSpan * 0.19 &&
+                abs(q.latitude - p.coordinate.latitude) < latSpan * 0.034
+            }
+            if !clash {
+                out.insert(p.name)
+                placed.append(p.coordinate)
+            }
+        }
+        return out
+    }
+
+    private func priority(_ p: MapPin) -> Int {
+        var s = 0
+        if p.name == selectedName { s += 8 }
+        if p.isInterchange { s += 4 }
+        if p.isExpress { s += 2 }
+        return s
     }
 
     private var mapLayer: some View {
-        Map(position: $camera) {
+        let labels = visibleLabels
+        return Map(position: $camera) {
             UserAnnotation()
 
             if pins.count >= 2, let route = TransitData.shared.routeById[selectedRouteId] {
                 MapPolyline(coordinates: pins.map { $0.coordinate })
-                    .stroke(Color(hex: route.color), lineWidth: 4)
+                    .stroke(
+                        Color(hex: route.color),
+                        style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
+                    )
             }
 
             ForEach(pins) { pin in
                 Annotation(pin.name, coordinate: pin.coordinate, anchor: .bottom) {
-                    VStack(spacing: 2) {
-                        Text(pin.name)
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(Color(hex: pin.colorHex).opacity(0.94)))
-                        Circle().fill(Color.white).frame(width: 6, height: 6)
+                    Button {
+                        withAnimation(.snappy(duration: 0.25)) {
+                            selectedName = (selectedName == pin.name) ? nil : pin.name
+                        }
+                    } label: {
+                        pinView(pin, labeled: labels.contains(pin.name))
                     }
+                    .buttonStyle(.plain)
                 }
+                .annotationTitles(.hidden)
             }
 
             ForEach(nearby) { n in
@@ -225,8 +250,71 @@ struct MapExplorerView: View {
                     .tint(n.kind == "地铁站" ? .orange : .green)
             }
         }
-        .mapStyle(.standard(elevation: .flat))
+        .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+        .onMapCameraChange(frequency: .continuous) { ctx in
+            region = ctx.region
+        }
         .ignoresSafeArea()
+    }
+
+    @ViewBuilder
+    private func pinView(_ pin: MapPin, labeled: Bool) -> some View {
+        let selected = selectedName == pin.name
+        let lineColor = Color(hex: pin.colorHex)
+        VStack(spacing: 1) {
+            if labeled {
+                HStack(spacing: 3) {
+                    if pin.isExpress {
+                        Text("快")
+                            .font(.system(size: 9, weight: .heavy))
+                            .foregroundStyle(Color(hex: "#1c1300"))
+                            .padding(.horizontal, 3.5)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color(hex: "#ffb020")))
+                    }
+                    Text(pin.name)
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule().fill(selected ? lineColor : Color.black.opacity(0.72))
+                )
+                .overlay(
+                    Capsule().stroke(selected ? Color.white : lineColor.opacity(0.9), lineWidth: selected ? 1.6 : 1)
+                )
+                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+            }
+
+            ZStack {
+                if pin.isExpress && pin.isOpen {
+                    Circle()
+                        .stroke(Color(hex: "#ffb020"), lineWidth: 1.8)
+                        .frame(width: 15, height: 15)
+                }
+                Circle()
+                    .fill(pin.isOpen ? (pin.isInterchange ? Color.white : lineColor) : Color.black.opacity(0.55))
+                    .frame(width: selected ? 12 : (pin.isInterchange ? 10 : 7.5),
+                           height: selected ? 12 : (pin.isInterchange ? 10 : 7.5))
+                    .overlay(
+                        Circle().stroke(
+                            pin.isOpen ? (pin.isInterchange ? lineColor : Color.white) : Color.white.opacity(0.55),
+                            lineWidth: 2
+                        )
+                    )
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white, lineWidth: selected ? 2 : 0)
+                            .padding(-3)
+                    )
+            }
+            .frame(height: 15)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 
     private var headerBar: some View {
@@ -248,6 +336,7 @@ struct MapExplorerView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(TransitData.shared.metro.routes) { r in
+                    let hasEx = TransitData.shared.hasExpress(r.id)
                     Button {
                         selectRoute(r.id)
                     } label: {
@@ -256,6 +345,14 @@ struct MapExplorerView: View {
                             Text(r.name)
                                 .font(.system(size: 12.5, weight: .semibold))
                                 .foregroundStyle(.white)
+                            if hasEx {
+                                Text("快")
+                                    .font(.system(size: 8.5, weight: .heavy))
+                                    .foregroundStyle(Color(hex: "#1c1300"))
+                                    .padding(.horizontal, 3)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(Color(hex: "#ffb020")))
+                            }
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
@@ -269,7 +366,9 @@ struct MapExplorerView: View {
     }
 
     private var bottomCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let d = TransitData.shared
+        let expr = d.expressInfo(selectedRouteId)
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 8) {
                 if loading {
                     ProgressView()
@@ -281,6 +380,23 @@ struct MapExplorerView: View {
                     .foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+            }
+
+            if let pin = selectedPin {
+                selectedStationRow(pin)
+            }
+
+            if let ex = expr, let note = ex.note {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color(hex: "#ffb020"))
+                        .padding(.top, 2)
+                    Text(note)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if !nearby.isEmpty {
@@ -337,7 +453,7 @@ struct MapExplorerView: View {
             }
             .buttonStyle(PressableStyle())
 
-            Text("站点坐标优先用 Apple 地图检索，缺失时回退 OpenStreetMap 公开接口；点按附近站点可在 Apple 地图中步行导航。")
+            Text("站点与出口坐标为离线内置（OpenStreetMap），少量缺失站点用 Apple 地图补全；换乘站为白点，金色「快」为快车停靠站；放大或点按站点可看站名，点按站点后再点「站点详情」可看倒计时与出入口。")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -347,41 +463,118 @@ struct MapExplorerView: View {
         .padding(.bottom, 8)
     }
 
+    @ViewBuilder
+    private func selectedStationRow(_ pin: MapPin) -> some View {
+        let d = TransitData.shared
+        let expr = d.expressInfo(selectedRouteId)
+        let meta = d.stationMeta(pin.name)
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(pin.name)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    if expr != nil {
+                        if pin.isExpress {
+                            Text("快车停靠")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Color(hex: "#1c1300"))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color(hex: "#ffb020")))
+                        } else {
+                            Pill(text: "仅慢车停靠", style: .off)
+                        }
+                    }
+                }
+                HStack(spacing: 4) {
+                    ForEach(meta?.lines ?? []) { sl in
+                        LineBadge(text: sl.badge, color: sl.color, fg: sl.fg, size: 16)
+                    }
+                    if d.exits(for: pin.name).isEmpty == false {
+                        Text("\(d.exits(for: pin.name).count) 个出入口")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                }
+            }
+            Spacer(minLength: 4)
+            Button {
+                if let m = meta, let line = m.lines.first(where: { $0.routeId == selectedRouteId }) ?? m.lines.first {
+                    let rid = d.resolveTransferRoute(lineId: line.id, stationName: pin.name)
+                    if let route = d.routeById[rid], let idx = route.stations.firstIndex(where: { $0.name == pin.name }) {
+                        stationSheet = MapStationTarget(routeId: rid, index: idx)
+                    }
+                }
+            } label: {
+                Text("站点详情")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(Theme.accent))
+            }
+            .buttonStyle(PressableStyle())
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card2))
+    }
+
     private func distanceText(_ d: CLLocationDistance) -> String {
         if d < 1000 { return "\(Int(d.rounded())) 米" }
         return String(format: "%.1f 公里", d / 1000.0)
     }
 
-    // MARK: - 线路站点解析
+    // MARK: - 线路站点解析（离线坐标优先）
 
     private func selectRoute(_ id: String) {
         selectedRouteId = id
-        resolveTask?.cancel()
-        pins = []
+        selectedName = nil
         nearby = []
+        resolveTask?.cancel()
         guard let route = TransitData.shared.routeById[id] else { return }
-        let names = route.stations.map { $0.name }
+        let rows = TransitData.shared.routeRows(id)
+        let total = rows.count
         loading = true
-        statusText = "正在通过 Apple 地图解析 \(route.name) 站点坐标 0/\(names.count)"
+        pins = []
+        statusText = "正在标注 \(route.name) 站点坐标…"
         resolveTask = Task { @MainActor in
             var out: [MapPin] = []
-            for (i, name) in names.enumerated() {
+            var missing = 0
+            for (i, row) in rows.enumerated() {
                 if Task.isCancelled { return }
-                if let c = await StationGeocoder.shared.coordinate(for: name) {
-                    out.append(MapPin(name: name, coordinate: c, colorHex: route.color))
+                if let c = await StationGeocoder.shared.coordinate(for: row.name) {
+                    let openSt = TransitData.shared.routeById[id]?.stations[row.index]
+                    let openNow = openSt.map { TransitData.shared.isOpen($0) } ?? row.open
+                    let pin = MapPin(
+                        index: row.index,
+                        name: row.name,
+                        coordinate: c,
+                        colorHex: route.color,
+                        isExpress: TransitData.shared.isExpressStop(routeId: id, station: row.name),
+                        isInterchange: !row.transfers.isEmpty,
+                        isOpen: openNow
+                    )
+                    out.append(pin)
+                } else {
+                    missing += 1
                 }
-                if Task.isCancelled { return }
-                if i == names.count - 1 || (i + 1) % 2 == 0 || i == 0 {
+                if i == total - 1 || (i + 1) % 4 == 0 {
                     pins = out
-                    statusText = "正在通过 Apple 地图解析 \(route.name) 站点坐标 \(i + 1)/\(names.count)"
+                    statusText = "正在标注 \(route.name) 站点 \(i + 1)/\(total)"
                 }
             }
             pins = out
             loading = false
             if out.isEmpty {
-                statusText = "未能在 Apple 地图中找到该线路站点，请检查网络后重试"
+                statusText = "未能获取该线路站点坐标，请检查网络后重试"
             } else {
-                statusText = "\(route.name) · 已用 Apple 地图标注 \(out.count)/\(names.count) 站"
+                let openCount = out.filter { $0.isOpen }.count
+                let offline = out.filter { TransitData.shared.stationCoord($0.name) != nil }.count
+                var s = "\(route.name) · 已标注 \(openCount) 站（离线坐标 \(offline) 站"
+                s += missing > 0 ? "，\(missing) 站暂缺坐标）" : "）"
+                statusText = s
                 fitCamera(out.map { $0.coordinate })
             }
         }
@@ -400,16 +593,21 @@ struct MapExplorerView: View {
             maxLon = max(maxLon, c.longitude)
         }
         let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2)
+        // 竖屏：纬度跨度放大 2.2 倍，避免线路被上下卡片挡住
+        let latSpan = max(0.05, (maxLat - minLat) * 2.25)
+        let lonSpan = max(0.04, (maxLon - minLon) * 1.45)
         let span = MKCoordinateSpan(
-            latitudeDelta: max(0.035, (maxLat - minLat) * 1.45),
-            longitudeDelta: max(0.035, (maxLon - minLon) * 1.45)
+            latitudeDelta: max(latSpan, lonSpan * 1.55),
+            longitudeDelta: max(lonSpan, latSpan / 1.55)
         )
+        let reg = MKCoordinateRegion(center: center, span: span)
         withAnimation(.easeInOut(duration: 0.6)) {
-            camera = .region(MKCoordinateRegion(center: center, span: span))
+            camera = .region(reg)
+            region = reg
         }
     }
 
-    // MARK: - 附近地铁站（CoreLocation + MKLocalSearch）
+    // MARK: - 附近站点（地铁站离线坐标 + Apple 地图公交站检索）
 
     private func requestNearby() {
         loc.request()
@@ -439,45 +637,47 @@ struct MapExplorerView: View {
 
     private func runNearby(_ l: CLLocation) {
         nearbyLoading = true
-        statusText = "正在通过 Apple 地图查找附近地铁站与公交站…"
+        statusText = "正在查找附近地铁站与公交站…"
         Task { @MainActor in
-            let queries: [(String, String)] = [("地铁站", "地铁站"), ("公交站", "公交站")]
+            let d = TransitData.shared
             var list: [NearbyStation] = []
-            var seen = Set<String>()
-            var anyOK = false
-            for (q, kind) in queries {
-                let req = MKLocalSearch.Request()
-                req.naturalLanguageQuery = q
-                req.region = MKCoordinateRegion(center: l.coordinate, latitudinalMeters: 4000, longitudinalMeters: 4000)
-                guard let resp = try? await mkLocalSearchAsync(req) else { continue }
-                anyOK = true
-                for item in resp.mapItems.prefix(12) {
+            // 地铁站：离线坐标直接算距离（无网络也可用）
+            for m in d.nearestStations(to: l.coordinate, limit: 3) {
+                let rid = d.stationMeta(m.name)?.lines.first?.routeId
+                list.append(NearbyStation(name: m.name, coordinate: m.coord, distance: m.distance, kind: "地铁站", routeId: rid))
+            }
+            // 公交站：Apple 地图检索
+            var busOK = false
+            let req = MKLocalSearch.Request()
+            req.naturalLanguageQuery = "公交站"
+            req.region = MKCoordinateRegion(center: l.coordinate, latitudinalMeters: 3500, longitudinalMeters: 3500)
+            if let resp = try? await mkLocalSearchAsync(req) {
+                busOK = true
+                var seen = Set<String>()
+                var buses: [NearbyStation] = []
+                for item in resp.mapItems {
                     let c = item.placemark.coordinate
-                    let nm = item.name ?? q
-                    let key = "\(kind)|\(nm)"
-                    if seen.contains(key) { continue }
-                    seen.insert(key)
-                    let d = l.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude))
-                    list.append(NearbyStation(name: nm, coordinate: c, distance: d, kind: kind))
+                    let nm = item.name ?? "公交站"
+                    if seen.contains(nm) { continue }
+                    seen.insert(nm)
+                    let dist = l.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude))
+                    buses.append(NearbyStation(name: nm, coordinate: c, distance: dist, kind: "公交站"))
                 }
+                buses.sort { $0.distance < $1.distance }
+                list.append(contentsOf: buses.prefix(3))
             }
             list.sort { $0.distance < $1.distance }
-            // 优先展示最近的地铁站，同时至少保留 2 个公交站
-            var picked: [NearbyStation] = []
-            let metros = list.filter { $0.kind == "地铁站" }
-            let buses = list.filter { $0.kind == "公交站" }
-            picked.append(contentsOf: metros.prefix(3))
-            picked.append(contentsOf: buses.prefix(max(2, 5 - picked.count)))
-            picked.sort { $0.distance < $1.distance }
-            nearby = Array(picked.prefix(6))
+            nearby = Array(list.prefix(6))
             if nearby.isEmpty {
-                statusText = anyOK ? "附近暂时没有检索到地铁站或公交站" : "附近站点检索失败，请检查网络"
+                statusText = busOK ? "附近暂时没有检索到地铁站或公交站" : "附近站点检索失败，请检查网络"
             } else {
                 let mc = nearby.filter { $0.kind == "地铁站" }.count
                 let bc = nearby.count - mc
                 statusText = "已找到附近 \(mc) 座地铁站、\(bc) 个公交站，点按条目可在 Apple 地图中导航"
+                let reg = MKCoordinateRegion(center: l.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05))
                 withAnimation(.easeInOut(duration: 0.6)) {
-                    camera = .region(MKCoordinateRegion(center: l.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.06, longitudeDelta: 0.06)))
+                    camera = .region(reg)
+                    region = reg
                 }
             }
             nearbyLoading = false

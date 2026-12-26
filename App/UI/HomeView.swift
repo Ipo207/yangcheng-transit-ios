@@ -76,18 +76,28 @@ struct HeroHeader: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let now = context.date
             let dp = daypartInfo(now)
-            let c = Calendar.current.dateComponents([.hour, .minute], from: now)
+            let c = Calendar.current.dateComponents([.hour, .minute, .second], from: now)
             let hm = Fmt.pad2(c.hour ?? 0) + ":" + Fmt.pad2(c.minute ?? 0)
+            let sec = c.second ?? 0
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("羊城出行")
                         .font(.system(size: 34, weight: .bold))
                         .foregroundStyle(.white)
                     Spacer(minLength: 8)
-                    Text(hm)
-                        .font(.system(size: 17, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.textSecondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text(hm)
+                            .font(.system(size: 17, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.textSecondary)
+                        Text(Fmt.pad2(sec))
+                            .font(.system(size: 17, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 22, alignment: .leading)
+                            .contentTransition(.numericText(countsDown: false))
+                            .animation(.snappy(duration: 0.3), value: sec)
+                    }
                 }
                 HStack(spacing: 6) {
                     LiveDot(kind: dp.cls)
@@ -362,7 +372,7 @@ struct AboutSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("数据说明").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
-                    Text("羊城出行 · iOS 原生版 v1.3.0（SwiftUI + MapKit + ActivityKit + WidgetKit）")
+                    Text("羊城出行 · iOS 原生版 v1.4.0（SwiftUI + MapKit + Look Around + ActivityKit + WidgetKit）")
                         .font(.system(size: 12.5))
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -370,10 +380,12 @@ struct AboutSheet: View {
                 AboutRow(label: "覆盖范围", value: "\(stats.lines) 条地铁线 · \(stats.routes) 条运行路径 · \(stats.stations) 座已开通车站\n\(d.busData.lines.count) 条公交线路（\(d.busData.updated)）")
                 AboutRow(label: "到站时间", value: "根据首末班车、行车间隔与站间运行时间离线推算，不是列车实时位置；换乘步行与候车时间以现场为准。")
                 AboutRow(label: "预留站点", value: "12 号线中段（景泰—东湖）与 13 号线二期西段（鸦岗—天河公园）已预留，12 月 30 日开通当日自动启用，换乘关系与首末班倒计时同步生效。")
-                AboutRow(label: "出入口详情", value: "已收录 \(d.exitsStationCount) 座车站、\(d.exitsTotal) 个出入口的周边道路 / 地标 / 设施（更新于 \(d.exitsUpdated)，离线内置），在站点详情页查看；12 号线中段、13 号线二期等新站开通后公布。")
+                AboutRow(label: "出入口详情", value: "已收录 \(d.exitsStationCount) 座车站、\(d.exitsTotal) 个出入口的周边道路 / 地标 / 设施（更新于 \(d.exitsUpdated)，离线内置），在站点详情页查看；每个出口右侧相机按钮可查看该出口的 Apple 地图 Look Around 街景照片（按出口精确坐标，无坐标时回退站点位置）。12 号线中段、13 号线二期等新站开通后公布。")
+                AboutRow(label: "快慢车", value: "14 号线（快车 13 站）、21 号线（快车 10 站）、18 号线（快车 6 站）开行快车与慢车：线路详情页、站点详情页与地图均同时标注「快」快车停靠站与「慢」慢车停靠站。")
+                AboutRow(label: "地图坐标", value: "站点与出口为离线内置坐标（OpenStreetMap，333 座车站 + 918 个出口，更新于 2026-12-26），线路图不再因在线检索错位；换乘规划按坐标估算里程与票价（广州地铁按里程计价，羊城通 / 乘车码 9.5 折）。")
                 AboutRow(label: "苹果官方 API", value: "SwiftUI + Liquid Glass（iOS 26 glassEffect 卡片 / 玻璃按钮 / 系统悬浮标签栏）· MapKit（Apple 地图站点检索、折线与步行导航）· CoreLocation（定位）· ActivityKit（灵动岛 / 锁屏倒计时）· WidgetKit（主屏小组件）· Foundation Text(timerInterval:) 系统计时器")
-                AboutRow(label: "公开数据接口", value: "天气：Open-Meteo（免密钥，广州未来 6 小时降雨概率与出行建议）；地图站点坐标兜底：OpenStreetMap Nominatim（Apple 地图检索缺失时补全，仅查询广州范围）")
-                AboutRow(label: "关于本版", value: "v1.3.0：为每个地铁站加入出入口详情（出口编号 + 周边道路 / 地标 / 设施，站点详情页可展开全部出口）；界面与交互沿用 v1.2.0 的苹果 HIG + Liquid Glass 设计。")
+                AboutRow(label: "公开数据接口", value: "天气：Open-Meteo（免密钥，广州未来 6 小时降雨概率与出行建议）；附近公交站：Apple 地图 MKLocalSearch；出口街景 / 照片：Apple 地图 Look Around（MKLookAroundSceneRequest）；离线坐标底图数据：OpenStreetMap（Overpass）。")
+                AboutRow(label: "关于本版", value: "v1.4.0：① 全新极简地铁图标；② 倒计时加入秒表环动画（秒针每秒扫一圈 + 圆环平滑收缩），首页时钟带跳动秒数；③ 地图改用离线坐标修复线路错位，站名自动避让、点站看详情；④ 快慢车线路（14 / 21 / 18 号线）同时标注快车与慢车；⑤ 出入口新增 Apple 地图 Look Around 街景照片；⑥ 换乘规划新增里程与票价估算（广州地铁计价规则）。")
                 AboutRow(label: "开源地址", value: "GitHub · Ipo207/yangcheng-transit-ios")
             }
             .padding(20)

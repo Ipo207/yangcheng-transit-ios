@@ -174,6 +174,9 @@ shoot 07-map -map 5
 shoot 03-line13 -line 13
 shoot 04-station -line 5 -station "淘金"
 shoot 09-exits -line 2 -station "广州南站"
+shoot 10-line14 -line 14
+shoot 11-map13 -map 13
+shoot 12-exitphoto -line 5 -station "淘金" -photoExit A
 shoot 08-hours -hours 1
 
 ls -lh "$OUT_DIR"

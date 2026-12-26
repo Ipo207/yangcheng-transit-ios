@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import CoreLocation
 
 /// 离线数据仓库：地铁线网 / 时刻表 / 公交 / 换乘规划（与网页版、手环版逻辑一致）
 final class TransitData {
@@ -14,6 +15,11 @@ final class TransitData {
     let exitsUpdated: String
     let exitsStationCount: Int
     let exitsTotal: Int
+    /// 离线站点 / 出口坐标（OpenStreetMap）
+    let stationCoords: [String: [Double]]
+    let exitCoords: [String: [String: [Double]]]
+    /// 快慢车信息：有快车的线路 -> 快车停靠站
+    let expressRoutes: [String: ExpressRouteInfo]
 
     let routeById: [String: MetroRoute]
     let lineById: [String: MetroLine]
@@ -45,6 +51,20 @@ final class TransitData {
             exitsUpdated = ""
             exitsStationCount = 0
             exitsTotal = 0
+        }
+
+        if let cd: CoordsData = Self.loadOptional("coords") {
+            stationCoords = cd.stations
+            exitCoords = cd.exits
+        } else {
+            stationCoords = [:]
+            exitCoords = [:]
+        }
+
+        if let exd: ExpressData = Self.loadOptional("express") {
+            expressRoutes = exd.routes
+        } else {
+            expressRoutes = [:]
         }
 
         var rm: [String: MetroRoute] = [:]
@@ -80,6 +100,100 @@ final class TransitData {
     /// 某个站的出入口列表（未收录返回空数组）
     func exits(for station: String) -> [StationExit] {
         exits[station] ?? []
+    }
+
+    // MARK: - 离线坐标（OpenStreetMap）
+
+    private func coord(_ pair: [Double]?) -> CLLocationCoordinate2D? {
+        guard let p = pair, p.count == 2 else { return nil }
+        return CLLocationCoordinate2D(latitude: p[0], longitude: p[1])
+    }
+
+    /// 站点离线坐标（若无则 nil，由界面回退 Apple 地图检索）
+    func stationCoord(_ name: String) -> CLLocationCoordinate2D? {
+        coord(stationCoords[name])
+    }
+
+    /// 出口离线坐标（若无则 nil，回退站点坐标）
+    func exitCoord(station: String, exit: String) -> CLLocationCoordinate2D? {
+        if let c = coord(exitCoords[station]?[exit]) { return c }
+        return stationCoord(station)
+    }
+
+    /// 某出口是否有精确坐标（区分“出口位置街景”与“站点附近街景”）
+    func hasExactExitCoord(station: String, exit: String) -> Bool {
+        coord(exitCoords[station]?[exit]) != nil
+    }
+
+    /// 离线找最近的地铁站（已开通站点，按直线距离）
+    func nearestStations(to center: CLLocationCoordinate2D, limit: Int = 3) -> [(name: String, coord: CLLocationCoordinate2D, distance: CLLocationDistance)] {
+        let here = CLLocation(latitude: center.latitude, longitude: center.longitude)
+        var out: [(name: String, coord: CLLocationCoordinate2D, distance: CLLocationDistance)] = []
+        for entry in stationDirectory {
+            guard let c = stationCoord(entry.name) else { continue }
+            let d = here.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude))
+            out.append((entry.name, c, d))
+        }
+        out.sort { $0.distance < $1.distance }
+        return Array(out.prefix(limit))
+    }
+
+    // MARK: - 快慢车
+
+    func expressInfo(_ routeId: String) -> ExpressRouteInfo? {
+        expressRoutes[routeId]
+    }
+
+    func hasExpress(_ routeId: String) -> Bool {
+        expressRoutes[routeId] != nil
+    }
+
+    func isExpressStop(routeId: String, station: String) -> Bool {
+        expressRoutes[routeId]?.stops.contains(station) ?? false
+    }
+
+    // MARK: - 距离 / 票价估算（广州地铁按里程计价）
+
+    private func haversineKm(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+        let r = 6371.0
+        let dLat = (b.latitude - a.latitude) * .pi / 180
+        let dLon = (b.longitude - a.longitude) * .pi / 180
+        let la1 = a.latitude * .pi / 180
+        let la2 = b.latitude * .pi / 180
+        let h = sin(dLat / 2) * sin(dLat / 2) + cos(la1) * cos(la2) * sin(dLon / 2) * sin(dLon / 2)
+        return 2 * r * asin(min(1, sqrt(h)))
+    }
+
+    /// 某条线路上一段行程的估算里程（公里）：相邻站直线距离求和 × 1.15（线路弯曲系数）
+    func legDistanceKm(routeId: String, from: String, to: String) -> Double {
+        guard let r = routeById[routeId] else { return 0 }
+        let names = r.stations.map { $0.name }
+        guard let i = names.firstIndex(of: from), let j = names.firstIndex(of: to), i != j else { return 0 }
+        let lo = min(i, j), hi = max(i, j)
+        var km = 0.0
+        for k in lo..<hi {
+            guard let a = stationCoord(names[k]), let b = stationCoord(names[k + 1]) else { continue }
+            km += haversineKm(a, b)
+        }
+        return km * 1.15
+    }
+
+    /// 广州地铁票价规则：起步 4 公里 2 元；4–12 公里每 4 公里 +1 元；12–24 公里每 6 公里 +1 元；24 公里以上每 8 公里 +1 元
+    func fareYuan(km: Double) -> Int {
+        if km <= 0 { return 0 }
+        if km <= 4 { return 2 }
+        if km <= 12 { return 2 + Int(ceil((km - 4) / 4.0)) }
+        if km <= 24 { return 4 + Int(ceil((km - 12) / 6.0)) }
+        return 6 + Int(ceil((km - 24) / 8.0))
+    }
+
+    /// 整段行程的估算里程与票价（含换乘）
+    func tripFare(legs: [PlanLeg]) -> (km: Double, fare: Int, discount: Double) {
+        var km = 0.0
+        for l in legs { km += legDistanceKm(routeId: l.routeId, from: l.from, to: l.to) }
+        let fare = fareYuan(km: km)
+        let discount = (Double(fare) * 0.95 * 100).rounded() / 100
+        return (km, fare, discount)
     }
 
     // MARK: - 日期 / 开通状态
