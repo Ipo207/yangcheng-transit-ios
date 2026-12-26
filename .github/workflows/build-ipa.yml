@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.10.2 · iOS 原生版（未签名 IPA）。本版更新：公交线路详情页瘦身重做 —— 去掉顶部重复的线路名与装饰性假巴士轨道动画，四个信息胶囊合并为一行小字（首班 · 末班 · 票价），实时到站状态与刷新按钮并入列表标题行，站点列表去掉多余序号、改用细线小圆点 + 行间分隔线，整体更紧凑清爽。保留 v1.10.1 官方站牌药丸（白底 + 线路色描边 + 深色字）与筛选线路优先主编号、v1.10.0 广州地铁官方车站编号（客村 3|08 / 8|23 等）。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
-          if gh release view v1.10.2 >/dev/null 2>&1; then
-            gh release edit v1.10.2 --title "羊城出行 v1.10.2（iOS 原生 · 公交详情页精简改版 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.11.0 · iOS 原生版（未签名 IPA）。本版更新：① 地铁线路数字徽标改为官方吊牌「下沉式」设计（线路色底 + 白色大数字 + 号线 / Line N），精简地铁线路列表与线路详情页；② 3 号线等线路接入联网实时到站（metro-trace），站点等待时间、站点大倒计时、首页最近站 / 下一班与灵动岛不再用离线时刻表推算，无实时数据时明确提示；③ 线路详情新增实时列车所在区间（如「体育西路 → 林和西」），每 20 秒联网刷新；④ 首页移除硬编码的淘金站——没有收藏站点时不再显示「下一班」卡片。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
+          if gh release view v1.11.0 >/dev/null 2>&1; then
+            gh release edit v1.11.0 --title "羊城出行 v1.11.0（iOS 原生 · 官方吊牌徽标 · 地铁联网实时到站与列车区间 · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.10.2 --title "羊城出行 v1.10.2（iOS 原生 · 公交详情页精简改版 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.11.0 --title "羊城出行 v1.11.0（iOS 原生 · 官方吊牌徽标 · 地铁联网实时到站与列车区间 · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.10.2 "$IPA" --clobber
+          gh release upload v1.11.0 "$IPA" --clobber
 
   screenshots:
     runs-on: macos-15

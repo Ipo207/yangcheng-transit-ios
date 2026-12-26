@@ -201,8 +201,12 @@ struct DirCountdownText: View {
             } else if dir.status == "before" {
                 let end = max(dir.targetDate, Date().addingTimeInterval(1))
                 Text(timerInterval: Date()...end, countsDown: true, showsHours: true)
-            } else {
+            } else if dir.status == "loading" {
+                Text("获取中")
+            } else if dir.status == "closed" {
                 Text("已收车")
+            } else {
+                Text("暂无实时")
             }
         }
         .font(.system(size: size, weight: .heavy, design: .rounded))
@@ -286,8 +290,12 @@ struct CountdownText: View {
             Text("即将到站")
         } else if state.status == "before" {
             Text(shortWait(state.waitSeconds))
-        } else {
+        } else if state.status == "loading" {
+            Text("获取中")
+        } else if state.status == "closed" {
             Text("已收车")
+        } else {
+            Text("暂无实时")
         }
     }
 

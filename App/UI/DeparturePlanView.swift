@@ -243,8 +243,8 @@ struct DeparturePlanCard: View {
 struct DeparturePlanSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = DeparturePlanStore.shared
-    @State private var routeId: String = "5"
-    @State private var station: String = "淘金"
+    @State private var routeId: String = "1"
+    @State private var station: String = "西塱"
     @State private var dir: Int = 0
     @State private var hour: Int = 8
     @State private var minute: Int = 0

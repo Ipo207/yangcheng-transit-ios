@@ -7,10 +7,28 @@ import UIKit
 struct NearestStationCard: View {
     @ObservedObject var app: AppState
     @ObservedObject private var coord = LaunchStationCoordinator.shared
+    @ObservedObject private var realtime = MetroRealtimeStore.shared
+
+    private var stationKey: String {
+        guard let st = coord.nearestStation,
+              let pr = LaunchStationCoordinator.primaryRoute(for: st) else { return "none" }
+        return "\(pr.routeId)#\(pr.index)#\(st)"
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             content(now: context.date)
+        }
+        .task(id: stationKey) {
+            guard let st = coord.nearestStation,
+                  let pr = LaunchStationCoordinator.primaryRoute(for: st) else { return }
+            while !Task.isCancelled {
+                await realtime.refreshStation(routeId: pr.routeId, index: pr.index, dir: 0)
+                if Task.isCancelled { break }
+                await realtime.refreshStation(routeId: pr.routeId, index: pr.index, dir: 1)
+                if Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+            }
         }
     }
 
@@ -21,8 +39,12 @@ struct NearestStationCard: View {
            let pr = LaunchStationCoordinator.primaryRoute(for: st),
            let meta = d.stationMeta(st) {
             let labels = ScheduleEngine.dirInfo(pr.routeId, pr.index)?.labels ?? ["—", "—"]
-            let a0 = ScheduleEngine.arrInfo(pr.routeId, pr.index, 0, now)
-            let a1 = ScheduleEngine.arrInfo(pr.routeId, pr.index, 1, now)
+            let live0 = realtime.stationLive(routeId: pr.routeId, index: pr.index, dir: 0)
+            let live1 = realtime.stationLive(routeId: pr.routeId, index: pr.index, dir: 1)
+            let loading = realtime.isStationLoading(routeId: pr.routeId, index: pr.index, dir: 0)
+                || realtime.isStationLoading(routeId: pr.routeId, index: pr.index, dir: 1)
+            let a0 = MetroRealtimeArr.arrInfo(routeId: pr.routeId, index: pr.index, dir: 0, live: live0, loading: loading, now: now)
+            let a1 = MetroRealtimeArr.arrInfo(routeId: pr.routeId, index: pr.index, dir: 1, live: live1, loading: loading, now: now)
             let distText = coord.nearestDistanceText.isEmpty ? "—" : coord.nearestDistanceText
             VStack(alignment: .leading, spacing: 12) {
                 Button {
@@ -154,10 +176,15 @@ struct NearestStationCard: View {
                     .font(.system(size: 13, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(Color(hex: "#64D2FF"))
-            } else {
+            } else if info.status == "closed" {
                 Text(info.lastText.isEmpty ? "今日已收车" : "已收车 · 末班 \(info.lastText)")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Theme.textTertiary)
+            } else {
+                Text(info.waitBig.isEmpty ? "暂无实时" : info.waitBig)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.textTertiary)
+                    .lineLimit(1)
             }
         }
         .frame(minHeight: 28)
@@ -219,105 +246,127 @@ struct NearestStationCard: View {
 struct NextTrainCard: View {
     @ObservedObject var app: AppState
     @ObservedObject var favs: FavoritesStore
+    @ObservedObject private var realtime = MetroRealtimeStore.shared
 
-    /// 默认站点：第一个收藏的站点；没有收藏时用 5 号线淘金站
-    private var target: (routeId: String, station: String) {
-        if let f = favs.favs.first(where: { $0.type == "station" }) {
-            return (f.routeId, f.name)
-        }
-        return ("5", "淘金")
+    /// 只在有收藏地铁站时显示；没有收藏就不显示这一栏（不再硬编码淘金站）
+    private var target: (routeId: String, station: String)? {
+        guard let f = favs.favs.first(where: { $0.type == "station" }) else { return nil }
+        return (f.routeId, f.name)
+    }
+
+    private var targetKey: String {
+        guard let t = target else { return "none" }
+        return "\(t.routeId)#\(t.station)"
     }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            card(now: context.date)
+            if target != nil {
+                card(now: context.date)
+            }
+        }
+        .task(id: targetKey) {
+            guard let t = target else { return }
+            let rows = TransitData.shared.routeRows(t.routeId)
+            guard let idx = rows.firstIndex(where: { $0.name == t.station && $0.open }) else { return }
+            while !Task.isCancelled {
+                await realtime.refreshStation(routeId: t.routeId, index: idx, dir: 0)
+                if Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+            }
         }
     }
 
     @ViewBuilder
     private func card(now: Date) -> some View {
-        let t = target
-        let d = TransitData.shared
-        if let route = d.routeById[t.routeId] {
-            let rows = d.routeRows(t.routeId)
-            if let idx = rows.firstIndex(where: { $0.name == t.station && $0.open }) {
-                let dm = ScheduleEngine.dirInfo(t.routeId, idx)
-                let labels = dm?.labels ?? ["—", "—"]
-                let info = ScheduleEngine.arrInfo(t.routeId, idx, 0, now)
-                let running = info.status == "run" && info.waitSec > 5
-                Button {
-                    app.openLine(t.routeId, station: t.station)
-                } label: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            StationCodePill(
-                                lineBadge: route.badge,
-                                color: route.color,
-                                fg: route.fg,
-                                code: d.stationCode(routeId: t.routeId, station: t.station),
-                                height: 24
-                            )
-                            Text(t.station)
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(.white)
-                            Spacer(minLength: 4)
-                            Text("下一班")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Theme.textTertiary)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            if running {
-                                HStack(alignment: .center, spacing: 8) {
-                                    StopwatchRing(remaining: info.waitSec, size: 34, color: Theme.green)
-                                    CountdownTimerText(seconds: info.waitSec, size: 46, weight: .semibold, color: .white)
-                                }
-                            } else if info.status == "before" {
-                                Text(Fmt.longApp(info.waitSec))
-                                    .font(.system(size: 30, weight: .semibold))
-                                    .foregroundStyle(.white)
-                            } else if info.status == "closed" {
-                                Text("今日已收车")
-                                    .font(.system(size: 28, weight: .semibold))
-                                    .foregroundStyle(Theme.textSecondary)
-                            } else {
-                                PulsingArrivalText(text: "即将到站", size: 30, weight: .semibold)
-                            }
-                            Spacer(minLength: 4)
-                            Text(labels[0])
-                                .font(.system(size: 12))
-                                .foregroundStyle(Theme.textTertiary)
-                                .lineLimit(1)
-                        }
-
-                        if !info.clockTimes.isEmpty {
+        if let t = target {
+            let d = TransitData.shared
+            if let route = d.routeById[t.routeId] {
+                let rows = d.routeRows(t.routeId)
+                if let idx = rows.firstIndex(where: { $0.name == t.station && $0.open }) {
+                    let dm = ScheduleEngine.dirInfo(t.routeId, idx)
+                    let labels = dm?.labels ?? ["—", "—"]
+                    let live = realtime.stationLive(routeId: t.routeId, index: idx, dir: 0)
+                    let loading = realtime.isStationLoading(routeId: t.routeId, index: idx, dir: 0)
+                    let info = MetroRealtimeArr.arrInfo(routeId: t.routeId, index: idx, dir: 0, live: live, loading: loading, now: now)
+                    let running = info.status == "run" && info.waitSec > 5
+                    Button {
+                        app.openLine(t.routeId, station: t.station)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 8) {
-                                Text("近三班")
+                                StationCodePill(
+                                    lineBadge: route.badge,
+                                    color: route.color,
+                                    fg: route.fg,
+                                    code: d.stationCode(routeId: t.routeId, station: t.station),
+                                    height: 24
+                                )
+                                Text(t.station)
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                Spacer(minLength: 4)
+                                Text("下一班")
                                     .font(.system(size: 12))
                                     .foregroundStyle(Theme.textTertiary)
-                                ForEach(Array(info.clockTimes.enumerated()), id: \.offset) { i, clock in
-                                    Text(clock)
-                                        .font(.system(size: 13, weight: i == 0 ? .semibold : .regular))
-                                        .monospacedDigit()
-                                        .foregroundStyle(i == 0 ? Theme.green : Theme.textSecondary)
-                                }
-                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Theme.textTertiary)
                             }
-                        } else if !info.subText.isEmpty {
-                            Text(info.subText)
-                                .font(.system(size: 12))
-                                .foregroundStyle(Theme.textSecondary)
-                                .lineLimit(1)
+
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                if running {
+                                    HStack(alignment: .center, spacing: 8) {
+                                        StopwatchRing(remaining: info.waitSec, size: 34, color: Theme.green)
+                                        CountdownTimerText(seconds: info.waitSec, size: 46, weight: .semibold, color: .white)
+                                    }
+                                } else if info.status == "run" {
+                                    PulsingArrivalText(text: "即将到站", size: 30, weight: .semibold)
+                                } else {
+                                    Text(info.waitBig.isEmpty ? "暂无实时" : info.waitBig)
+                                        .font(.system(size: 28, weight: .semibold))
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer(minLength: 4)
+                                Text(labels[0])
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Theme.textTertiary)
+                                    .lineLimit(1)
+                            }
+
+                            if !info.clockTimes.isEmpty {
+                                HStack(spacing: 8) {
+                                    Text("近三班")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(Theme.textTertiary)
+                                    ForEach(Array(info.clockTimes.enumerated()), id: \.offset) { i, clock in
+                                        Text(clock)
+                                            .font(.system(size: 13, weight: i == 0 ? .semibold : .regular))
+                                            .monospacedDigit()
+                                            .foregroundStyle(i == 0 ? Theme.green : Theme.textSecondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                            } else if !info.subText.isEmpty {
+                                Text(info.subText)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .lineLimit(2)
+                            }
+                            if !info.metaText.isEmpty {
+                                Text(info.metaText)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Theme.textTertiary)
+                                    .lineLimit(1)
+                            }
                         }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .glassCard()
                     }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .glassCard()
+                    .buttonStyle(PressableStyle())
                 }
-                .buttonStyle(PressableStyle())
             }
         }
     }

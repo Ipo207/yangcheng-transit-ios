@@ -49,23 +49,31 @@ struct MetroListView: View {
         ZStack {
             AuroraBackground()
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    PageHeader(
-                        kicker: "GUANGZHOU METRO",
-                        title: "地铁线路",
-                        sub: "\(d.metro.lines.count) 条线 · \(d.metro.routes.count) 条运行路径 · 已预留 \(reservedTotal) 站 · 更新 \(d.metro.updated)"
-                    )
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("地铁线路")
+                            .font(.system(size: 28, weight: .bold))
+                            .foregroundStyle(.white)
+                        Text("\(d.metro.lines.count) 条线 · \(d.metro.routes.count) 条运行路径 · 预留 \(reservedTotal) 站 · 更新 \(d.metro.updated)")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 6)
 
-                    HStack(spacing: 8) {
+                    HStack(spacing: 7) {
                         ForEach(MetroFilter.allCases, id: \.self) { f in
                             FilterChip(title: f.rawValue, active: filter == f) {
                                 withAnimation(.snappy(duration: 0.22)) { filter = f }
                             }
                         }
-                        Spacer()
+                        Spacer(minLength: 0)
                     }
+                    .padding(.bottom, 2)
 
-                    LazyVStack(spacing: 12) {
+                    LazyVStack(spacing: 8) {
                         ForEach(filtered(summaries)) { s in
                             Button {
                                 app.openLine(s.id)
@@ -75,18 +83,13 @@ struct MetroListView: View {
                             .buttonStyle(PressableStyle())
                         }
                     }
-
-                    Text("12 号线中段 / 13 号线二期西段预留站将于 12 月 30 日开通当日自动启用（灰标 → 可点击 → 自动生成换乘关系）。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 2)
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 112)
             }
             .scrollIndicators(.hidden)
-                    }
+        }
         .toolbar(.hidden, for: .navigationBar)
     }
 
@@ -107,10 +110,10 @@ struct FilterChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 13, weight: active ? .bold : .medium))
+                .font(.system(size: 12.5, weight: active ? .bold : .medium))
                 .foregroundStyle(active ? Color.white : Theme.textSecondary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
                 .background {
                     Capsule()
                         .fill(active ? Theme.fill : Theme.card2)
@@ -123,37 +126,52 @@ struct FilterChip: View {
 struct RouteCard: View {
     let summary: RouteSummary
 
+    /// 普通数字线路的牌面已包含「号线 / Line N」；支线再补一行名称
+    private var showsNameLine: Bool {
+        if summary.name == "\(summary.badge)号线" { return false }
+        if summary.badge == "GF" || summary.badge == "APM" { return false }
+        return true
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
-            LineBadge(text: summary.badge, color: summary.color, fg: summary.fg, size: 46)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
+        HStack(spacing: 11) {
+            MetroSignBadge(badge: summary.badge, name: summary.name, color: summary.color, height: 42)
+            VStack(alignment: .leading, spacing: 3) {
+                if showsNameLine {
                     Text(summary.name)
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 14.5, weight: .bold))
                         .foregroundStyle(.white)
-                    if summary.ring { Pill(text: "环线", style: .ring) }
+                        .lineLimit(1)
                 }
                 Text("\(summary.from) → \(summary.to)")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Theme.textSecondary)
+                    .font(.system(size: showsNameLine ? 12.5 : 14, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.92))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.76)
+                HStack(spacing: 6) {
+                    Text("\(summary.openCount)/\(summary.total) 站")
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.textSecondary)
+                    if summary.reserved > 0 {
+                        Text("预留 \(summary.reserved) 站")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.amber)
+                    }
+                    if summary.ring {
+                        Text("环线")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color(hex: "#64D2FF"))
+                    }
+                }
             }
             Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 6) {
-                if summary.reserved > 0 {
-                    Pill(text: "预留 \(summary.reserved) 站", style: .soon)
-                }
-                Text("\(summary.openCount)/\(summary.total) 站")
-                    .font(.system(size: 12, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.textSecondary)
-            }
             Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: 11.5, weight: .bold))
                 .foregroundStyle(Theme.textTertiary)
         }
-        .padding(14)
-        .glassCard(corner: 26, tint: Color(hex: summary.color), radius: 14)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .glassCard(corner: 20, tint: Color(hex: summary.color), radius: 12)
     }
 }

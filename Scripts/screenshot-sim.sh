@@ -172,6 +172,8 @@ shoot 06-bus -bus 38
 shoot 07-map -map 5
 # 二级页面
 shoot 03-line13 -line 13
+shoot 03a-line3 -line 3
+shoot 03b-line3-station -line 3 -station "体育西路"
 shoot 04-station -line 5 -station "淘金"
 shoot 09-exits -line 2 -station "广州南站"
 shoot 10-line14 -line 14

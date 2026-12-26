@@ -126,6 +126,103 @@ struct LineBadge: View {
     }
 }
 
+// MARK: - 广州地铁官方吊牌式线路牌（线路色底 + 白色大数字 + 号线 / Line N）
+/// 参考官方车站吊牌：圆角矩形线路色牌，左侧大号数字，右侧双行「号线 / Line N」；
+/// 通过顶部内阴影 + 底部微高光做出「下沉式」金属吊牌质感。公交仍使用 LineBadge。
+
+struct MetroSignBadge: View {
+    let badge: String
+    let name: String
+    let color: String
+    /// 牌面高度；宽度按官方吊牌比例自动换算（约 1.9 倍高度）
+    var height: CGFloat = 46
+
+    private var isNumeric: Bool {
+        !badge.isEmpty && badge.allSatisfy { $0.isNumber }
+    }
+
+    private var width: CGFloat {
+        height * (badge.count >= 3 ? 2.08 : 1.92)
+    }
+
+    private var corner: CGFloat {
+        height * 0.17
+    }
+
+    private var numberFont: CGFloat {
+        if isNumeric {
+            if badge.count >= 3 { return height * 0.38 }
+            return badge.count == 2 ? height * 0.47 : height * 0.63
+        }
+        return badge.count >= 3 ? height * 0.28 : height * 0.37
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: height * 0.075) {
+            Text(badge)
+                .font(.system(size: numberFont, weight: .heavy, design: .default))
+                .lineLimit(1)
+                .minimumScaleFactor(0.45)
+                .frame(minWidth: height * 0.30)
+            VStack(alignment: .leading, spacing: height * 0.005) {
+                if isNumeric {
+                    Text("号线")
+                        .font(.system(size: height * 0.245, weight: .bold))
+                    Text("Line \(badge)")
+                        .font(.system(size: height * 0.185, weight: .semibold))
+                        .opacity(0.94)
+                } else {
+                    Text(name)
+                        .font(.system(size: height * 0.225, weight: .bold))
+                    Text("Line \(badge)")
+                        .font(.system(size: height * 0.16, weight: .semibold))
+                        .opacity(0.92)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.55)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Color.white)
+        .padding(.leading, height * 0.18)
+        .padding(.trailing, height * 0.14)
+        .frame(width: width, height: height)
+        .background {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(Color(hex: color))
+                .overlay {
+                    // 下沉式牌面：顶部内阴影压暗、底部略提亮
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color.black.opacity(0.24), location: 0.0),
+                                    .init(color: Color.black.opacity(0.06), location: 0.42),
+                                    .init(color: Color.clear, location: 0.72),
+                                    .init(color: Color.white.opacity(0.12), location: 1.0)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.28), Color.white.opacity(0.22)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.9
+                        )
+                }
+        }
+        .shadow(color: Color.black.opacity(0.28), radius: 2, y: 1)
+        .accessibilityLabel(isNumeric ? "\(badge)号线 Line \(badge)" : name)
+    }
+}
+
 // MARK: - 广州地铁「药丸」标识（线路号｜车站编号，如 6|22 为长湴）
 /// 广州地铁官方站牌样式：白底胶囊 + 线路色粗描边 + 深色文字 + 线路色竖线分隔线路号与官方车站编号
 

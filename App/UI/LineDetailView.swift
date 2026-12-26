@@ -4,6 +4,7 @@ struct LineDetailView: View {
     let routeId: String
     @ObservedObject var app: AppState
     @ObservedObject var favs: FavoritesStore
+    @ObservedObject private var realtime = MetroRealtimeStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var dirIdx: Int = 0
     @State private var sheetBox: StationIndexBox? = nil
@@ -40,88 +41,85 @@ struct LineDetailView: View {
         return ZStack {
             AuroraBackground()
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 11) {
                     LineHero(route: route, term: term, total: rows.count, openCount: openCount, reserved: reserved, openInfo: openInfo, note: note, express: express)
 
                     GlassSegmented(items: labels, index: $dirIdx)
                         .sensoryFeedback(.selection, trigger: dirIdx)
 
-                    if let ex = express {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Color(hex: "#ffb020"))
-                                .padding(.top, 2)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("快慢车混跑 · 快车停靠 \(ex.stops.count) 站")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                if let n = ex.note {
-                                    Text(n)
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(Theme.textSecondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .glassCard(corner: 18, tint: Color(hex: "#ffb020"), radius: 10)
-                    }
-
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("站点与到站时间")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Theme.textSecondary)
-                        Spacer()
-                        Text(express == nil ? "右侧为下一班列车到达本站的预估时间" : "「快」快车停靠 ·「慢」慢车停靠")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(Theme.textTertiary)
-                    }
-                    .padding(.horizontal, 4)
-
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         let now = context.date
-                        VStack(spacing: 0) {
-                            ForEach(rows) { row in
-                                StationRow(
-                                    row: row,
-                                    isLast: row.index == rows.count - 1,
-                                    colorHex: route.color,
-                                    info: row.open ? ScheduleEngine.arrInfo(route.id, row.index, dirIdx, now) : nil,
-                                    showExpress: express != nil,
-                                    isExpressStop: express?.stops.contains(row.name) ?? false
-                                )
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    if !row.open {
-                                        withAnimation(.snappy) {
-                                            toastText = row.tag.isEmpty ? "\(row.name) 暂未开通" : "\(row.name) · \(row.tag)"
+                        let live = realtime.lineLive(routeId: route.id, dir: dirIdx)
+                        let loading = realtime.isLineLoading(routeId: route.id, dir: dirIdx)
+                        let status = liveStatus(live: live, loading: loading, now: now)
+
+                        VStack(alignment: .leading, spacing: 9) {
+                            LiveTrainsCard(
+                                route: route,
+                                dir: dirIdx,
+                                directionLabel: labels[dirIdx],
+                                live: live,
+                                loading: loading,
+                                now: now
+                            )
+
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text("站点与到站时间")
+                                    .font(.system(size: 12.5, weight: .bold))
+                                    .foregroundStyle(Theme.textSecondary)
+                                Spacer(minLength: 4)
+                                Circle()
+                                    .fill(status.color)
+                                    .frame(width: 6, height: 6)
+                                Text(status.text)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Theme.textTertiary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 4)
+
+                            VStack(spacing: 0) {
+                                ForEach(rows) { row in
+                                    StationRow(
+                                        row: row,
+                                        isLast: row.index == rows.count - 1,
+                                        colorHex: route.color,
+                                        eta: etaState(routeId: route.id, row: row, live: live, loading: loading, now: now),
+                                        showExpress: express != nil,
+                                        isExpressStop: express?.stops.contains(row.name) ?? false
+                                    )
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        if !row.open {
+                                            withAnimation(.snappy) {
+                                                toastText = row.tag.isEmpty ? "\(row.name) 暂未开通" : "\(row.name) · \(row.tag)"
+                                            }
+                                        } else {
+                                            sheetBox = StationIndexBox(index: row.index)
                                         }
-                                    } else {
-                                        sheetBox = StationIndexBox(index: row.index)
                                     }
                                 }
                             }
+                            .padding(.vertical, 4)
+                            .glassCard(corner: 22, tint: Color(hex: route.color), radius: 14)
                         }
-                        .padding(.vertical, 4)
-                        .glassCard(corner: 28, tint: Color(hex: route.color), radius: 16)
                     }
 
-                    Text("到站时间由首末班车、行车间隔与站间运行时间离线推算，实际以站台显示屏为准 · 点站点查看大号倒计时")
-                        .font(.system(size: 12))
+                    Text("等待时间与列车区间来自联网实时数据，实际以站台显示屏为准 · 点站点查看大号倒计时")
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 2)
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 16)
                 .padding(.top, 4)
+                .padding(.bottom, 24)
             }
             .scrollIndicators(.hidden)
-                        .safeAreaInset(edge: .top) {
+            .safeAreaInset(edge: .top) {
                 GlassNavBar(
                     title: route.name,
-                    badge: { LineBadge(text: route.badge, color: route.color, fg: route.fg, size: 24) },
                     onBack: { dismiss() }
                 )
             }
@@ -140,6 +138,13 @@ struct LineDetailView: View {
             ToastView(text: $toastText)
                 .padding(.bottom, 104)
         }
+        .task(id: "\(routeId)#\(dirIdx)") {
+            while !Task.isCancelled {
+                await realtime.refreshLine(routeId: routeId, dir: dirIdx)
+                if Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+            }
+        }
         .onAppear { consumePending(app.pendingStation) }
         .onChange(of: app.pendingStation) { _, newValue in
             consumePending(newValue)
@@ -153,6 +158,40 @@ struct LineDetailView: View {
             sheetBox = StationIndexBox(index: idx)
         }
         app.pendingStation = nil
+    }
+
+    private func liveStatus(live: LineLive?, loading: Bool, now: Date) -> (color: Color, text: String) {
+        if let live = live {
+            if !live.supported { return (Theme.textTertiary, "该线路暂未接入实时") }
+            if live.error != nil { return (Theme.amber, "实时连接失败") }
+            if MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now) {
+                return (Theme.textTertiary, "已收车 · \(MetroTime.hms(live.fetchedAt))")
+            }
+            return (Theme.green, "联网实时 · \(MetroTime.hms(live.fetchedAt))")
+        }
+        return (Theme.textTertiary, loading ? "联网获取中…" : "等待联网数据")
+    }
+
+    private func etaState(routeId: String, row: RouteRow, live: LineLive?, loading: Bool, now: Date) -> StationEtaState {
+        guard row.open else { return .muted("未开通") }
+        if MetroRealtimeMap.lineIds(routeId: routeId, station: row.name, dir: dirIdx).isEmpty {
+            return .muted("暂无实时")
+        }
+        guard let live = live else {
+            return loading ? .loading : .muted("暂无实时")
+        }
+        if !live.supported { return .muted("暂无实时") }
+        if let dates = live.arrivalsByStation[row.index] {
+            let future = dates.filter { $0 >= now.addingTimeInterval(-25) }.sorted()
+            if let first = future.first {
+                return .live(max(0, first.timeIntervalSince(now)))
+            }
+        }
+        if live.error != nil { return .muted("连接失败") }
+        if MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now) {
+            return .muted("已收车")
+        }
+        return .muted("暂无实时")
     }
 }
 
@@ -168,126 +207,259 @@ struct LineHero: View {
     let note: String
     var express: ExpressRouteInfo? = nil
 
+    private var showsName: Bool {
+        if route.name == "\(route.badge)号线" { return false }
+        if route.badge == "GF" || route.badge == "APM" { return false }
+        return true
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                LineBadge(text: route.badge, color: route.color, fg: route.fg, size: 62)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(route.name)
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(.white)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .center, spacing: 12) {
+                MetroSignBadge(badge: route.badge, name: route.name, color: route.color, height: 54)
+                VStack(alignment: .leading, spacing: 3) {
+                    if showsName {
+                        Text(route.name)
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                    }
                     Text("\(term.from) → \(term.to)")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: showsName ? 14.5 : 16, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.94))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                    Text(metaText)
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
                 }
                 Spacer(minLength: 0)
             }
-            HStack(spacing: 6) {
-                MetaChip(text: "共 \(total) 站")
-                MetaChip(text: "已运营 \(openCount) 站")
-                if reserved > 0 {
-                    MetaChip(text: "预留 \(reserved) 站" + (openInfo.map { " · \($0.label)开通" } ?? ""), style: .soon)
-                }
-                if let ex = express {
-                    MetaChip(text: "快慢车 · 快车停靠 \(ex.stops.count) 站", style: .soon)
-                }
-            }
             if !note.isEmpty {
-                HStack(alignment: .top, spacing: 6) {
+                HStack(alignment: .top, spacing: 5) {
                     Image(systemName: "sparkle")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(Color(hex: "#ffd27a"))
                         .padding(.top, 2)
                     Text(note)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 12))
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if let ex = express {
+                HStack(alignment: .top, spacing: 5) {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color(hex: "#ffb020"))
+                        .padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("快慢车混跑 · 快车停靠 \(ex.stops.count) 站")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                        if let n = ex.note {
+                            Text(n)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
         }
-        .padding(16)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(corner: 28, tint: Color(hex: route.color), radius: 18)
+        .glassCard(corner: 24, tint: Color(hex: route.color), radius: 14)
+    }
+
+    private var metaText: String {
+        var parts: [String] = ["共 \(total) 站", "已运营 \(openCount) 站"]
+        if reserved > 0 {
+            var s = "预留 \(reserved) 站"
+            if let oi = openInfo { s += " · \(oi.label)开通" }
+            parts.append(s)
+        }
+        return parts.joined(separator: " · ")
     }
 }
 
-// MARK: - 站点行（左侧轨道 + 右侧 ETA）
+// MARK: - 实时运行列车区间卡片
+
+struct LiveTrainsCard: View {
+    let route: MetroRoute
+    let dir: Int
+    let directionLabel: String
+    let live: LineLive?
+    let loading: Bool
+    let now: Date
+
+    private var lineColor: Color { Color(hex: route.color) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 7, height: 7)
+                Text("实时列车")
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundStyle(Theme.textSecondary)
+                if let live = live, live.supported, live.error == nil, !live.trains.isEmpty {
+                    Text("\(directionLabel) · \(live.trains.count) 列")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.86))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if let live = live, live.supported, live.error == nil {
+                    Text("更新 \(MetroTime.hms(live.fetchedAt))")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.textTertiary)
+                }
+            }
+
+            if let live = live, live.supported {
+                if live.error != nil {
+                    placeholder("实时列车连接失败，请检查网络")
+                } else if live.trains.isEmpty {
+                    placeholder(MetroRealtimeArr.isOutsideServiceHours(routeId: route.id, now: now) ? "当前已收车，暂无运行中列车" : "当前暂无运行中列车")
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(live.trains) { train in
+                                trainChip(train)
+                            }
+                        }
+                    }
+                }
+            } else if let live = live, !live.supported {
+                placeholder("该线路暂未接入实时列车位置")
+            } else {
+                placeholder(loading ? "正在联网获取列车位置…" : "暂无实时列车位置")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(corner: 18, tint: lineColor, radius: 12)
+    }
+
+    private var dotColor: Color {
+        if let live = live, live.supported, live.error == nil, !live.trains.isEmpty { return Theme.green }
+        return Theme.textTertiary
+    }
+
+    private func placeholder(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundStyle(Theme.textTertiary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 1)
+    }
+
+    private func trainChip(_ train: LiveTrainSegment) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "tram.fill")
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundStyle(lineColor)
+            Text(train.text)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.94))
+                .lineLimit(1)
+            if train.isExpress {
+                Text("快")
+                    .font(.system(size: 9, weight: .heavy))
+                    .foregroundStyle(Color(hex: "#1c1300"))
+                    .padding(.horizontal, 3)
+                    .padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Color(hex: "#ffb020")))
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.07)))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(lineColor.opacity(0.42), lineWidth: 0.8)
+        )
+    }
+}
+
+// MARK: - 站点行（左侧轨道 + 右侧联网实时等待时间）
+
+enum StationEtaState {
+    case live(Double)
+    case muted(String)
+    case loading
+}
 
 struct StationRow: View {
     let row: RouteRow
     let isLast: Bool
     let colorHex: String
-    let info: ArrInfo?
+    let eta: StationEtaState
     var showExpress: Bool = false
     var isExpressStop: Bool = false
 
     private var expressTag: some View {
         Text("快")
-            .font(.system(size: 9.5, weight: .heavy))
+            .font(.system(size: 9, weight: .heavy))
             .foregroundStyle(Color(hex: "#1c1300"))
-            .frame(width: 17, height: 17)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(hex: "#ffb020")))
+            .frame(width: 15, height: 15)
+            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(hex: "#ffb020")))
     }
 
     private var localTag: some View {
         Text("慢")
-            .font(.system(size: 9.5, weight: .bold))
+            .font(.system(size: 9, weight: .bold))
             .foregroundStyle(Theme.textSecondary)
-            .frame(width: 17, height: 17)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.10)))
+            .frame(width: 15, height: 15)
+            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.10)))
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 6) {
+        HStack(alignment: .center, spacing: 4) {
             rail
-            Text("\(row.index + 1)")
-                .font(.system(size: 12, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(Theme.textTertiary)
-                .frame(width: 24, alignment: .leading)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 5) {
-                    Text(row.name)
-                        .font(.system(size: 16, weight: row.open ? .semibold : .medium))
-                        .foregroundStyle(row.open ? Color.white : Color.white.opacity(0.4))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    if showExpress && row.open {
-                        if isExpressStop {
-                            expressTag
-                        }
-                        localTag
+            HStack(spacing: 4) {
+                Text(row.name)
+                    .font(.system(size: 15.5, weight: row.open ? .semibold : .medium))
+                    .foregroundStyle(row.open ? Color.white : Color.white.opacity(0.4))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+                if row.open && !row.transfers.isEmpty {
+                    ForEach(row.transfers) { t in
+                        StationCodePill(
+                            lineBadge: t.badge,
+                            color: t.color,
+                            fg: t.fg,
+                            code: TransitData.shared.stationCode(
+                                routeId: TransitData.shared.resolveTransferRoute(lineId: t.id, stationName: row.name),
+                                station: row.name
+                            ),
+                            height: 18
+                        )
                     }
                 }
-                if !row.transfers.isEmpty || !row.tag.isEmpty {
-                    HStack(spacing: 4) {
-                        ForEach(row.transfers) { t in
-                            StationCodePill(
-                                lineBadge: t.badge,
-                                color: t.color,
-                                fg: t.fg,
-                                code: TransitData.shared.stationCode(
-                                    routeId: TransitData.shared.resolveTransferRoute(lineId: t.id, stationName: row.name),
-                                    station: row.name
-                                ),
-                                height: 20
-                            )
-                        }
-                        if !row.tag.isEmpty {
-                            Pill(text: row.tag, style: row.tagType == "soon" ? .soon : .off)
-                        }
-                    }
+                if !row.tag.isEmpty {
+                    Text(row.tag)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(row.tagType == "soon" ? Theme.amber : Theme.textTertiary)
+                        .lineLimit(1)
+                }
+                if showExpress && row.open {
+                    if isExpressStop { expressTag } else { localTag }
                 }
             }
             Spacer(minLength: 4)
-            if row.open, let info = info {
-                etaView(info)
-            }
+            etaView
         }
         .padding(.horizontal, 12)
-        .frame(minHeight: 58)
+        .frame(minHeight: 45)
     }
 
     private var rail: some View {
@@ -295,51 +467,51 @@ struct StationRow: View {
         return VStack(spacing: 0) {
             Rectangle()
                 .fill(lineColor)
-                .frame(width: 3, height: 12)
+                .frame(width: 2, height: 10)
                 .opacity(row.index == 0 ? 0 : 1)
             Circle()
                 .fill(row.open ? Color(hex: colorHex) : Color.white.opacity(0.18))
-                .frame(width: 11, height: 11)
-                .overlay(Circle().stroke(Color.white.opacity(row.open ? 0.9 : 0.3), lineWidth: 1.6))
+                .frame(width: 8, height: 8)
+                .overlay(Circle().stroke(Color.white.opacity(row.open ? 0.9 : 0.3), lineWidth: 1.3))
                 .overlay(
                     Circle()
-                        .stroke(showExpress && isExpressStop && row.open ? Color(hex: "#ffb020") : Color.clear, lineWidth: 2)
-                        .padding(-2.5)
+                        .stroke(showExpress && isExpressStop && row.open ? Color(hex: "#ffb020") : Color.clear, lineWidth: 1.6)
+                        .padding(-2)
                 )
             if isLast {
                 Spacer(minLength: 0)
             } else {
                 Rectangle()
                     .fill(lineColor)
-                    .frame(width: 3)
+                    .frame(width: 2)
                     .frame(maxHeight: .infinity)
             }
         }
-        .frame(width: 14)
+        .frame(width: 12)
     }
 
     @ViewBuilder
-    private func etaView(_ info: ArrInfo) -> some View {
-        if info.status == "run" {
-            if info.waitSec <= 5 {
+    private var etaView: some View {
+        switch eta {
+        case .live(let waitSec):
+            if waitSec <= 5 {
                 Text("即将到站")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Theme.amber)
             } else {
-                Text(Fmt.rowWait(info.waitSec))
-                    .font(.system(size: 14.5, weight: .bold))
+                Text(Fmt.rowWait(waitSec))
+                    .font(.system(size: 13.5, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(Theme.eta)
                     .contentTransition(.numericText(countsDown: true))
             }
-        } else if info.status == "before" {
-            Text(Fmt.rowLong(info.waitSec))
-                .font(.system(size: 12.5, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(Theme.textSecondary)
-        } else {
-            Text("已收车")
-                .font(.system(size: 12.5, weight: .medium))
+        case .muted(let text):
+            Text(text)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Theme.textTertiary)
+        case .loading:
+            Text("获取中")
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(Theme.textTertiary)
         }
     }

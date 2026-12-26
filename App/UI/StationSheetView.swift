@@ -7,6 +7,7 @@ struct StationSheetView: View {
     let index: Int
     @ObservedObject var app: AppState
     @ObservedObject var favs: FavoritesStore
+    @ObservedObject private var realtime = MetroRealtimeStore.shared
     var onDirChange: (Int) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var sDir: Int
@@ -103,7 +104,9 @@ struct StationSheetView: View {
                     }
 
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        ArrivalHeroCard(route: route, routeId: routeId, index: index, dir: sDir, now: context.date)
+                        let live = realtime.stationLive(routeId: routeId, index: index, dir: sDir)
+                        let loading = realtime.isStationLoading(routeId: routeId, index: index, dir: sDir)
+                        ArrivalHeroCard(route: route, routeId: routeId, index: index, dir: sDir, live: live, loading: loading, now: context.date)
                     }
 
                     if !row.transfers.isEmpty {
@@ -124,6 +127,13 @@ struct StationSheetView: View {
             }
             .scrollIndicators(.hidden)
         }
+        .task(id: "\(routeId)#\(index)#\(sDir)") {
+            while !Task.isCancelled {
+                await realtime.refreshStation(routeId: routeId, index: index, dir: sDir)
+                if Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+            }
+        }
     }
 }
 
@@ -134,10 +144,12 @@ struct ArrivalHeroCard: View {
     let routeId: String
     let index: Int
     let dir: Int
+    let live: StationLive?
+    let loading: Bool
     let now: Date
 
     var body: some View {
-        let info = ScheduleEngine.arrInfo(routeId, index, dir, now)
+        let info = MetroRealtimeArr.arrInfo(routeId: routeId, index: index, dir: dir, live: live, loading: loading, now: now)
         let run = info.status == "run"
         let prog = run ? CGFloat(max(0, min(1, Double(info.trainLeft) / 328.0))) : 0
 
@@ -155,8 +167,10 @@ struct ArrivalHeroCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            ArrivalTrack(progress: prog, color: Color(hex: route.color), near: info.near, active: run)
-                .frame(height: 46)
+            if run {
+                ArrivalTrack(progress: prog, color: Color(hex: route.color), near: info.near, active: run)
+                    .frame(height: 46)
+            }
 
             if !info.clockTimes.isEmpty {
                 HStack(spacing: 6) {
@@ -197,9 +211,12 @@ struct ArrivalHeroCard: View {
 
     private func labelText(_ info: ArrInfo) -> String {
         if !info.waitLabel.isEmpty { return info.waitLabel }
-        if info.status == "closed" { return "今日已收车" }
-        if !info.ok { return "暂无数据" }
-        return "下一班到站"
+        switch info.status {
+        case "closed": return "今日已收车"
+        case "loading": return "联网实时"
+        case "unavailable", "empty", "error": return "实时到站"
+        default: return info.ok ? "下一班到站" : "实时到站"
+        }
     }
 }
 
@@ -214,8 +231,8 @@ struct BigCountdownView: View {
                     StopwatchRing(remaining: info.waitSec, size: 50, color: Color(hex: "#64D2FF"))
                     CountdownTimerText(seconds: info.waitSec, size: 52, weight: .semibold, color: .white)
                 }
-            } else if info.status == "closed" {
-                Text(info.waitBig.isEmpty ? "已收车" : info.waitBig)
+            } else if info.status == "closed" || info.status != "run" {
+                Text(info.waitBig.isEmpty ? "暂无实时" : info.waitBig)
                     .font(.system(size: 30, weight: .semibold))
                     .foregroundStyle(Theme.textSecondary)
             } else if info.waitSec <= 5 {
@@ -405,12 +422,15 @@ struct LiveActivityCard: View {
     let index: Int
     let dir: Int
     @Binding var refresh: Int
+    @ObservedObject private var realtime = MetroRealtimeStore.shared
 
     var body: some View {
         let active = LiveActivityManager.shared.isActive(station: station)
         Button {
             let now = Date()
-            let info = ScheduleEngine.arrInfo(routeId, index, dir, now)
+            let live = realtime.stationLive(routeId: routeId, index: index, dir: dir)
+            let loading = realtime.isStationLoading(routeId: routeId, index: index, dir: dir)
+            let info = MetroRealtimeArr.arrInfo(routeId: routeId, index: index, dir: dir, live: live, loading: loading, now: now)
             if active {
                 LiveActivityManager.shared.end()
             } else {

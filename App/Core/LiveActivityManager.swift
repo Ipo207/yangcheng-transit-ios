@@ -90,7 +90,6 @@ final class LiveActivityManager {
         guard let route = TransitData.shared.routeById[routeId],
               let idx = route.stations.firstIndex(where: { $0.name == station }) else { return }
 
-        let state = Self.makeDualState(routeId: routeId, index: idx, distanceMeters: distanceMeters, now: now)
         let attrs = ArrivalActivityAttributes(
             lineId: routeId,
             lineName: route.name,
@@ -108,13 +107,11 @@ final class LiveActivityManager {
            existing.attributes.stationName == station,
            existing.content.state.isDual {
             activity = existing
-            Task {
-                await existing.update(ActivityContent(state: state, staleDate: now.addingTimeInterval(45)))
-            }
             startDualRefreshLoop()
             return
         }
 
+        let state = Self.makeDualState(routeId: routeId, index: idx, distanceMeters: distanceMeters, now: now, live0: nil, live1: nil, loading: true)
         let old = Activity<ArrivalActivityAttributes>.activities
         do {
             let a = try Activity.request(
@@ -134,22 +131,26 @@ final class LiveActivityManager {
         }
     }
 
-    /// App 在前台时每 20 秒按时刻表重新推算两个方向的到达剩余时间并刷新灵动岛
+    /// App 在前台时每 20 秒联网拉取两个方向的实时到站并刷新灵动岛
     private func startDualRefreshLoop() {
         refreshTask?.cancel()
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 20_000_000_000)
-                if Task.isCancelled { break }
                 await self?.refreshDual()
+                if Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
             }
         }
     }
 
     private func refreshDual() async {
         guard let ctx = dualContext, let a = current, a.content.state.isDual else { return }
+        async let l0 = MetroRealtimeService.fetchStationLive(routeId: ctx.routeId, index: ctx.index, dir: 0)
+        async let l1 = MetroRealtimeService.fetchStationLive(routeId: ctx.routeId, index: ctx.index, dir: 1)
+        let live0 = await l0
+        let live1 = await l1
         let now = Date()
-        let state = Self.makeDualState(routeId: ctx.routeId, index: ctx.index, distanceMeters: ctx.distanceMeters, now: now)
+        let state = Self.makeDualState(routeId: ctx.routeId, index: ctx.index, distanceMeters: ctx.distanceMeters, now: now, live0: live0, live1: live1, loading: false)
         await a.update(ActivityContent(state: state, staleDate: now.addingTimeInterval(45)))
     }
 
@@ -175,6 +176,14 @@ final class LiveActivityManager {
             note = "首班 " + a.firstText
         } else if a.status == "closed" {
             note = a.lastText.isEmpty ? "今日已收车" : "末班 " + a.lastText
+        } else if a.status == "loading" {
+            note = "联网获取中…"
+        } else if a.status == "error" {
+            note = "实时连接失败"
+        } else if a.status == "unavailable" {
+            note = "暂无实时"
+        } else if a.status == "empty" {
+            note = "暂无实时"
         } else if a.clockTimes.count >= 3 {
             note = "后两班 " + a.clockTimes[1] + " / " + a.clockTimes[2]
         } else if a.clockTimes.count == 2 {
@@ -191,9 +200,9 @@ final class LiveActivityManager {
         )
     }
 
-    private static func makeDualState(routeId: String, index: Int, distanceMeters: Double, now: Date) -> ArrivalActivityAttributes.ContentState {
-        let a0 = ScheduleEngine.arrInfo(routeId, index, 0, now)
-        let a1 = ScheduleEngine.arrInfo(routeId, index, 1, now)
+    private static func makeDualState(routeId: String, index: Int, distanceMeters: Double, now: Date, live0: StationLive?, live1: StationLive?, loading: Bool) -> ArrivalActivityAttributes.ContentState {
+        let a0 = MetroRealtimeArr.arrInfo(routeId: routeId, index: index, dir: 0, live: live0, loading: loading, now: now)
+        let a1 = MetroRealtimeArr.arrInfo(routeId: routeId, index: index, dir: 1, live: live1, loading: loading, now: now)
         let df = DateFormatter()
         df.locale = Locale(identifier: "zh_CN")
         df.dateFormat = "HH:mm:ss"
@@ -213,7 +222,7 @@ final class LiveActivityManager {
             isDual: true,
             dirA: dirState(a0, now: now),
             dirB: dirState(a1, now: now),
-            updatedText: "更新于 " + df.string(from: now),
+            updatedText: loading ? "联网获取中…" : "更新于 " + df.string(from: now),
             distanceText: dist
         )
     }

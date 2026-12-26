@@ -107,7 +107,7 @@ final class DeparturePlanStore: ObservableObject {
         )
     }
 
-    /// 默认预约站点：优先首页定位到的最近地铁站 → 第一个收藏站点 → 5 号线淘金
+    /// 默认预约站点：优先首页定位到的最近地铁站 → 第一个收藏站点 → 1 号线西塱
     static func defaultTarget(now: Date = Date()) -> (routeId: String, station: String) {
         if let st = LaunchStationCoordinator.shared.nearestStation,
            let pr = LaunchStationCoordinator.primaryRoute(for: st) {
@@ -116,7 +116,7 @@ final class DeparturePlanStore: ObservableObject {
         if let f = FavoritesStore.shared.favs.first(where: { $0.type == "station" && !$0.routeId.isEmpty }) {
             return (f.routeId, f.name)
         }
-        return ("5", "淘金")
+        return ("1", "西塱")
     }
 
     private static let clockFormatter: DateFormatter = {

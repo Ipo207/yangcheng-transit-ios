@@ -46,10 +46,10 @@ final class ArrivalChime: ObservableObject {
             out.append((pr.routeId, st))
         }
         let fav = FavoritesStore.shared.favs.first(where: { $0.type == "station" })
-        let home = fav.map { ($0.routeId, $0.name) } ?? ("5", "淘金")
-        if let route = TransitData.shared.routeById[home.0], route.stations.contains(where: { $0.name == home.1 }) {
-            if !out.contains(where: { $0.0 == home.0 && $0.1 == home.1 }) {
-                out.append(home)
+        if let fav = fav, let route = TransitData.shared.routeById[fav.routeId],
+           route.stations.contains(where: { $0.name == fav.name }) {
+            if !out.contains(where: { $0.0 == fav.routeId && $0.1 == fav.name }) {
+                out.append((fav.routeId, fav.name))
             }
         }
         return out
@@ -63,9 +63,13 @@ final class ArrivalChime: ObservableObject {
             guard let route = d.routeById[t.routeId],
                   let idx = route.stations.firstIndex(where: { $0.name == t.station }) else { continue }
             for dir in 0...1 {
-                let info = ScheduleEngine.arrInfo(t.routeId, idx, dir, now)
-                guard info.status == "run", info.waitSec > 1, info.waitSec <= Self.leadSeconds else { continue }
-                let arriveAt = now.addingTimeInterval(info.waitSec)
+                guard let live = MetroRealtimeStore.shared.stationLive(routeId: t.routeId, index: idx, dir: dir),
+                      live.supported, live.error == nil else { continue }
+                let future = live.arrivals.filter { $0 >= now.addingTimeInterval(-25) }.sorted()
+                guard let next = future.first else { continue }
+                let wait = next.timeIntervalSince(now)
+                guard wait > 1, wait <= Self.leadSeconds else { continue }
+                let arriveAt = next
                 // 同一班车（到达时刻落在同一个 45 秒桶内）只提示一次
                 let bucket = Int(arriveAt.timeIntervalSince1970 / 45)
                 let key = "\(t.routeId)|\(t.station)|\(dir)|\(bucket)"
