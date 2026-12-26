@@ -365,6 +365,9 @@ struct RecentPanel: View {
 // MARK: - 数据说明
 
 struct AboutSheet: View {
+    @Environment(\.openURL) private var openURL
+    @AppStorage(StreetViewService.keyDefaults) private var tencentKey: String = ""
+
     var body: some View {
         let d = TransitData.shared
         let stats = d.homeStats
@@ -372,25 +375,61 @@ struct AboutSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("数据说明").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
-                    Text("羊城出行 · iOS 原生版 v1.5.0（SwiftUI + MapKit + Look Around + ActivityKit + WidgetKit）")
+                    Text("羊城出行 · iOS 原生版 v1.6.0（SwiftUI + MapKit + 腾讯街景 + ActivityKit + WidgetKit）")
                         .font(.system(size: 12.5))
                         .foregroundStyle(Theme.textSecondary)
                 }
                 AboutRow(label: "数据截至", value: "\(d.metro.updated)（离线内置）")
                 AboutRow(label: "覆盖范围", value: "\(stats.lines) 条地铁线 · \(stats.routes) 条运行路径 · \(stats.stations) 座已开通车站\n\(d.busData.lines.count) 条公交线路（\(d.busData.updated)）")
                 AboutRow(label: "到站时间", value: "地铁：根据首末班车、行车间隔与站间运行时间离线推算，不是列车实时位置；公交：线路详情页每站右侧显示实时到站（分钟 / 即将到站 / 预计发车），附近公交站可查看站台各线路实时到站，每 15 秒自动刷新，数据来自车来了公开接口，仅供参考。")
+                AboutRow(label: "灵动岛", value: "打开 App 时先申请定位，按当前位置找到最近地铁站，自动在灵动岛 / 锁屏显示该站两个方向的到达剩余时间（含后两班 / 首班时间、距你多远），前台每 20 秒刷新一次；也可在站点详情页手动为单个方向开启倒计时。")
                 AboutRow(label: "预留站点", value: "12 号线中段（景泰—东湖）与 13 号线二期西段（鸦岗—天河公园）已预留，12 月 30 日开通当日自动启用，换乘关系与首末班倒计时同步生效。")
-                AboutRow(label: "出入口详情", value: "已收录 \(d.exitsStationCount) 座车站、\(d.exitsTotal) 个出入口的周边道路 / 地标 / 设施（更新于 \(d.exitsUpdated)，离线内置），在站点详情页查看；每个出口右侧相机按钮可查看该出口的 Apple 地图 Look Around 街景照片（按出口精确坐标，无坐标时回退站点位置）。12 号线中段、13 号线二期等新站开通后公布。")
+                AboutRow(label: "出入口详情", value: "已收录 \(d.exitsStationCount) 座车站、\(d.exitsTotal) 个出入口的周边道路 / 地标 / 设施（更新于 \(d.exitsUpdated)，离线内置），在站点详情页查看。点出口右侧相机按钮可看该出口实景街景：Apple 街景（Look Around）不覆盖中国大陆，广州改用腾讯地图街景（下方填 Key 后可用，支持北 / 东 / 南 / 西转向查看）。")
+                streetViewKeyCard
                 AboutRow(label: "快慢车", value: "14 号线（快车 13 站）、21 号线（快车 10 站）、18 号线（快车 6 站）开行快车与慢车：线路详情页、站点详情页与地图均同时标注「快」快车停靠站与「慢」慢车停靠站。")
                 AboutRow(label: "地图坐标", value: "站点与出口为离线内置坐标（OpenStreetMap，333 座车站 + 918 个出口，更新于 2026-12-26），线路图不再因在线检索错位；换乘规划按坐标估算里程与票价（广州地铁按里程计价，羊城通 / 乘车码 9.5 折）。")
                 AboutRow(label: "苹果官方 API", value: "SwiftUI + Liquid Glass（iOS 26 glassEffect 卡片 / 玻璃按钮 / 系统悬浮标签栏）· MapKit（Apple 地图站点检索、折线与步行导航）· CoreLocation（定位）· ActivityKit（灵动岛 / 锁屏倒计时）· WidgetKit（主屏小组件）· Foundation Text(timerInterval:) 系统计时器")
-                AboutRow(label: "公开数据接口", value: "公交线路与实时到站：车来了（chelaile）公开 H5 接口（cityId=040，免密钥），全市 \(d.busData.lines.count) 条线路 / 站点 / 坐标离线内置，实时到站通过公开接口查询；天气：Open-Meteo；出口街景 / 照片：Apple 地图 Look Around；离线坐标底图数据：OpenStreetMap（Overpass）。")
-                AboutRow(label: "关于本版", value: "v1.5.0：全市公交接入 —— ① 接入 1345 条广州公交线路（约 2400 个方向、5.3 万个站点，含夜班、番禺 / 南沙 / 增城 / 从化 / 花都 / 高校专线等）；② 线路详情页每站右侧实时到站时间（多辆车数量、距离、首站预计发车），每 15 秒自动刷新；③ 支持按线路号、线路名或途经站名搜索全城公交；④ 新增「附近公交站」：定位后列出步行范围内站台，点站台查看经过的全部线路及实时到站。")
+                AboutRow(label: "公开数据接口", value: "公交线路与实时到站：车来了（chelaile）公开 H5 接口（cityId=040，免密钥）；天气：Open-Meteo；出口街景：腾讯地图街景静态图 API（腾讯位置服务 Key）；离线坐标底图数据：OpenStreetMap（Overpass）。")
+                AboutRow(label: "关于本版", value: "v1.6.0：① 修复出口街景加载 —— Apple 街景不覆盖中国大陆，改用腾讯地图街景（App 内粘贴一次免费 Key 即可，支持北 / 东 / 南 / 西四向与左右转动，自动缓存）；② 打开 App 先定位，按最近地铁站自动上灵动岛 / 锁屏，同时显示两个方向的到达剩余时间，前台每 20 秒刷新；③ 灵动岛紧凑态显示较快方向的倒计时，展开态与锁屏卡片显示双方向 + 后两班 / 首班时间。")
                 AboutRow(label: "开源地址", value: "GitHub · Ipo207/yangcheng-transit-ios")
             }
             .padding(20)
         }
         .scrollIndicators(.hidden)
+    }
+
+    private var streetViewKeyCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("腾讯地图街景 Key")
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(Theme.textSecondary)
+            TextField("粘贴腾讯位置服务 Key（lbs.qq.com 免费申请）", text: $tencentKey)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.card2))
+            HStack(spacing: 8) {
+                Text("保存即生效，无需手动点保存")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textTertiary)
+                Spacer(minLength: 4)
+                Button {
+                    if let u = URL(string: StreetViewService.applyKeyURL) {
+                        openURL(u)
+                    }
+                } label: {
+                    Text("去申请 Key")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(13)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
     }
 }
 

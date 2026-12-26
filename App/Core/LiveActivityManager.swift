@@ -3,11 +3,21 @@ import Foundation
 import SwiftUI
 
 /// 灵动岛 / 锁屏实时活动：使用 Apple 官方 ActivityKit（Live Activities）
+/// - 单方向模式：站点详情页的「在灵动岛 / 锁屏显示到站倒计时」按钮
+/// - 双方向模式：App 启动定位后自动以最近地铁站开启，同时显示两个方向的到达剩余时间
 @MainActor
 final class LiveActivityManager {
     static let shared = LiveActivityManager()
 
+    private struct DualContext {
+        let routeId: String
+        let index: Int
+        let distanceMeters: Double
+    }
+
     private var activity: Activity<ArrivalActivityAttributes>?
+    private var refreshTask: Task<Void, Never>?
+    private var dualContext: DualContext?
 
     private init() {}
 
@@ -15,17 +25,25 @@ final class LiveActivityManager {
         ActivityAuthorizationInfo().areActivitiesEnabled
     }
 
-    func isActive(station: String) -> Bool {
-        guard let a = activity else { return false }
-        return a.attributes.stationName == station && a.activityState == .active
+    /// 当前活跃的实时活动（含 App 重启后系统里仍在显示的活动）
+    private var current: Activity<ArrivalActivityAttributes>? {
+        if let a = activity, a.activityState == .active { return a }
+        return Activity<ArrivalActivityAttributes>.activities.first(where: { $0.activityState == .active })
     }
+
+    func isActive(station: String) -> Bool {
+        guard let a = current else { return false }
+        return a.attributes.stationName == station
+    }
+
+    // MARK: - 单方向（站点详情页手动开启）
 
     func start(route: MetroRoute, station: String, direction: String, info: ArrInfo, now: Date) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        if let old = activity {
-            Task { await old.end(nil, dismissalPolicy: .immediate) }
-            activity = nil
-        }
+        refreshTask?.cancel()
+        refreshTask = nil
+        dualContext = nil
+
         let attrs = ArrivalActivityAttributes(
             lineId: route.id,
             lineName: route.name,
@@ -35,26 +53,168 @@ final class LiveActivityManager {
             stationName: station,
             directionLabel: direction
         )
+        let empty = DualDirState(label: "", status: "closed", waitSeconds: 0, targetDate: now, note: "")
         let state = ArrivalActivityAttributes.ContentState(
             status: info.status,
             waitSeconds: info.waitSec,
             targetDate: now.addingTimeInterval(max(0, info.waitSec)),
             label: info.waitLabel.isEmpty ? "下一班到站" : info.waitLabel,
             subText: info.subText,
-            nextTimes: info.clockTimes
+            nextTimes: info.clockTimes,
+            isDual: false,
+            dirA: empty,
+            dirB: empty,
+            updatedText: "",
+            distanceText: ""
         )
         let content = ActivityContent(state: state, staleDate: now.addingTimeInterval(max(60, info.waitSec + 30)))
+        let old = Activity<ArrivalActivityAttributes>.activities
         do {
-            activity = try Activity.request(attributes: attrs, content: content, pushType: nil)
+            let a = try Activity.request(attributes: attrs, content: content, pushType: nil)
+            activity = a
+            Task {
+                for o in old where o.id != a.id {
+                    await o.end(nil, dismissalPolicy: .immediate)
+                }
+            }
         } catch {
             activity = nil
         }
     }
 
+    // MARK: - 双方向（启动定位 → 最近地铁站）
+
+    /// 以指定线路 + 站点开启（或刷新）双方向实时活动
+    func startDual(routeId: String, station: String, distanceMeters: Double, now: Date = Date()) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard let route = TransitData.shared.routeById[routeId],
+              let idx = route.stations.firstIndex(where: { $0.name == station }) else { return }
+
+        let state = Self.makeDualState(routeId: routeId, index: idx, distanceMeters: distanceMeters, now: now)
+        let attrs = ArrivalActivityAttributes(
+            lineId: routeId,
+            lineName: route.name,
+            lineBadge: route.badge,
+            lineColorHex: route.color,
+            lineFgHex: route.fg,
+            stationName: station,
+            directionLabel: "最近地铁站"
+        )
+        dualContext = DualContext(routeId: routeId, index: idx, distanceMeters: distanceMeters)
+
+        // 同一站点、同一线路已经在灵动岛上：直接刷新内容，不重复创建
+        if let existing = current,
+           existing.attributes.lineId == routeId,
+           existing.attributes.stationName == station,
+           existing.content.state.isDual {
+            activity = existing
+            Task {
+                await existing.update(ActivityContent(state: state, staleDate: now.addingTimeInterval(45)))
+            }
+            startDualRefreshLoop()
+            return
+        }
+
+        let old = Activity<ArrivalActivityAttributes>.activities
+        do {
+            let a = try Activity.request(
+                attributes: attrs,
+                content: ActivityContent(state: state, staleDate: now.addingTimeInterval(45)),
+                pushType: nil
+            )
+            activity = a
+            Task {
+                for o in old where o.id != a.id {
+                    await o.end(nil, dismissalPolicy: .immediate)
+                }
+            }
+            startDualRefreshLoop()
+        } catch {
+            activity = nil
+        }
+    }
+
+    /// App 在前台时每 20 秒按时刻表重新推算两个方向的到达剩余时间并刷新灵动岛
+    private func startDualRefreshLoop() {
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                if Task.isCancelled { break }
+                await self?.refreshDual()
+            }
+        }
+    }
+
+    private func refreshDual() async {
+        guard let ctx = dualContext, let a = current, a.content.state.isDual else { return }
+        let now = Date()
+        let state = Self.makeDualState(routeId: ctx.routeId, index: ctx.index, distanceMeters: ctx.distanceMeters, now: now)
+        await a.update(ActivityContent(state: state, staleDate: now.addingTimeInterval(45)))
+    }
+
     func end() {
-        if let a = activity {
-            Task { await a.end(nil, dismissalPolicy: .immediate) }
+        refreshTask?.cancel()
+        refreshTask = nil
+        dualContext = nil
+        let all = Activity<ArrivalActivityAttributes>.activities
+        Task {
+            for a in all {
+                await a.end(nil, dismissalPolicy: .immediate)
+            }
         }
         activity = nil
+    }
+
+    // MARK: - 状态构造
+
+    private static func dirState(_ a: ArrInfo, now: Date) -> DualDirState {
+        let active = a.status == "run" || a.status == "before"
+        var note = ""
+        if a.status == "before" {
+            note = "首班 " + a.firstText
+        } else if a.status == "closed" {
+            note = a.lastText.isEmpty ? "今日已收车" : "末班 " + a.lastText
+        } else if a.clockTimes.count >= 3 {
+            note = "后两班 " + a.clockTimes[1] + " / " + a.clockTimes[2]
+        } else if a.clockTimes.count == 2 {
+            note = "下一班之后 " + a.clockTimes[1]
+        } else if let t = a.clockTimes.first {
+            note = "末班 " + t
+        }
+        return DualDirState(
+            label: a.label,
+            status: a.status,
+            waitSeconds: a.waitSec,
+            targetDate: now.addingTimeInterval(active ? max(0, a.waitSec) : 0),
+            note: note
+        )
+    }
+
+    private static func makeDualState(routeId: String, index: Int, distanceMeters: Double, now: Date) -> ArrivalActivityAttributes.ContentState {
+        let a0 = ScheduleEngine.arrInfo(routeId, index, 0, now)
+        let a1 = ScheduleEngine.arrInfo(routeId, index, 1, now)
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "zh_CN")
+        df.dateFormat = "HH:mm:ss"
+        let dist: String
+        if distanceMeters < 1000 {
+            dist = "距你 \(Int(distanceMeters.rounded())) 米"
+        } else {
+            dist = String(format: "距你 %.1f 公里", distanceMeters / 1000.0)
+        }
+        return ArrivalActivityAttributes.ContentState(
+            status: "",
+            waitSeconds: 0,
+            targetDate: now,
+            label: "",
+            subText: "",
+            nextTimes: [],
+            isDual: true,
+            dirA: dirState(a0, now: now),
+            dirB: dirState(a1, now: now),
+            updatedText: "更新于 " + df.string(from: now),
+            distanceText: dist
+        )
     }
 }

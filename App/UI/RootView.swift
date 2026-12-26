@@ -12,6 +12,16 @@ struct YangchengTransitApp: App {
 struct RootView: View {
     @StateObject private var app = AppState()
     @StateObject private var favs = FavoritesStore.shared
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var skipLaunchLocation: Bool {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("-skipLocation") || args.contains("-liveStation")
+        #else
+        return false
+        #endif
+    }
 
     var body: some View {
         TabView(selection: $app.tab) {
@@ -33,7 +43,18 @@ struct RootView: View {
         }
         .tint(Theme.accent)
         .preferredColorScheme(.dark)
-        .onAppear { applyLaunchArguments() }
+        .onAppear {
+            applyLaunchArguments()
+            if !skipLaunchLocation {
+                // 打开应用先申请定位 → 最近地铁站上灵动岛（双方向到达剩余时间）
+                LaunchStationCoordinator.shared.bootstrap()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active && !skipLaunchLocation {
+                LaunchStationCoordinator.shared.refreshIfAuthorized()
+            }
+        }
     }
 
     /// 仅 Debug 构建生效：供 CI 模拟器截图时通过启动参数直达指定页面
@@ -68,6 +89,9 @@ struct RootView: View {
         }
         if value(after: "-hours") != nil {
             app.openHours()
+        }
+        if let st = value(after: "-liveStation") {
+            LaunchStationCoordinator.shared.debugStart(station: st)
         }
         #endif
     }

@@ -154,7 +154,7 @@ shoot() {
   run_to 20 xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
   sleep 1
   for t in 1 2 3; do
-    if run_to 40 xcrun simctl launch "$UDID" "$BUNDLE_ID" "$@" >/dev/null 2>&1; then break; fi
+    if run_to 40 xcrun simctl launch "$UDID" "$BUNDLE_ID" "$@" -skipLocation >/dev/null 2>&1; then break; fi
     echo "    launch retry $t for $name"
     sleep 5
   done
@@ -180,6 +180,7 @@ shoot 12-exitphoto -line 5 -station "淘金" -photoExit A
 shoot 08-hours -hours 1
 shoot 13-buslist -tab bus
 shoot 14-busnearby -tab bus -nearbyBus
+shoot 15-live -liveStation "淘金"
 
 ls -lh "$OUT_DIR"
 

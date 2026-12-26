@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import MapKit
 
 struct StationSheetView: View {
@@ -528,7 +529,7 @@ private struct ExitDetailRow: View {
     }
 }
 
-// MARK: - 出口照片（Apple 地图 Look Around 街景）
+// MARK: - 出口照片（街景：Apple Look Around / 腾讯地图街景）
 
 struct ExitPhotoTarget: Identifiable {
     let id = UUID()
@@ -541,8 +542,19 @@ struct ExitPhotoSheet: View {
     let station: String
     let target: ExitPhotoTarget
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @AppStorage(StreetViewService.keyDefaults) private var apiKey: String = ""
     @State private var scene: MKLookAroundScene? = nil
     @State private var loading = true
+    @State private var photo: UIImage? = nil
+    @State private var photoLoading = false
+    @State private var heading = 0
+    @State private var errorText = ""
+    @State private var keyDraft = ""
+    @State private var started = false
+
+    private var trimmedKey: String { apiKey.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var draftEmpty: Bool { keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private var isLetter: Bool {
         target.code.count <= 2 && !target.code.isEmpty && target.code.unicodeScalars.allSatisfy { $0.isASCII }
@@ -563,7 +575,7 @@ struct ExitPhotoSheet: View {
                             .foregroundStyle(.white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
-                        Text(target.exact ? "按出口位置查看 Apple 地图 Look Around 街景" : "该出口暂无精确坐标，按站点位置查看街景")
+                        Text(target.exact ? "按出口位置查看街景照片" : "该出口暂无精确坐标，按站点位置查看街景")
                             .font(.system(size: 11.5))
                             .foregroundStyle(Theme.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -585,40 +597,10 @@ struct ExitPhotoSheet: View {
                 .padding(.top, 18)
                 .padding(.bottom, 12)
 
-                ZStack {
-                    if let s = scene {
-                        LookAroundPreview(initialScene: s)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if loading {
-                        VStack(spacing: 10) {
-                            ProgressView().tint(.white)
-                            Text("正在获取 Apple 地图街景…")
-                                .font(.system(size: 13))
-                                .foregroundStyle(Theme.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        VStack(spacing: 12) {
-                            Map(initialPosition: .region(MKCoordinateRegion(
-                                center: target.coord,
-                                span: MKCoordinateSpan(latitudeDelta: 0.004, longitudeDelta: 0.004)
-                            )), interactionModes: []) {
-                                Marker("\(station) \(exitTitle)", coordinate: target.coord)
-                                    .tint(Theme.accent)
-                            }
-                            .frame(height: 260)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            Text("该位置暂无 Apple 街景照片，已显示出口地图位置；可点下方按钮在 Apple 地图中查看")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Theme.textSecondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 24)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .padding(.horizontal, 16)
+                stage
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .padding(.horizontal, 16)
 
                 Button {
                     openMaps()
@@ -638,21 +620,248 @@ struct ExitPhotoSheet: View {
                 .padding(.top, 14)
                 .padding(.bottom, 8)
 
-                Text("街景照片来自 Apple 地图 Look Around 公开数据，仅供参考，以现场为准")
+                Text("街景照片来自腾讯地图街景 / Apple 地图，仅供参考，以现场为准")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.textTertiary)
                     .padding(.bottom, 14)
             }
         }
-        .task { await loadScene() }
+        .task {
+            guard !started else { return }
+            started = true
+            keyDraft = trimmedKey
+            await loadAll()
+        }
     }
 
-    private func loadScene() async {
+    // MARK: 画面区域
+
+    @ViewBuilder
+    private var stage: some View {
+        ZStack {
+            if let s = scene {
+                // Apple Look Around（境外 / 港澳可用）；中国大陆不覆盖，自动走腾讯街景
+                LookAroundPreview(initialScene: s)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let p = photo {
+                VStack(spacing: 10) {
+                    Image(uiImage: p)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 340)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(alignment: .topLeading) {
+                            Text("腾讯地图街景 · \(target.exact ? "出口位置" : "站点附近")")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.92))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(Color.black.opacity(0.45)))
+                                .padding(8)
+                        }
+                    headingBar
+                    if !errorText.isEmpty {
+                        Text(errorText)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Theme.amber)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 10)
+                    }
+                }
+                .padding(12)
+            } else if loading || photoLoading {
+                VStack(spacing: 10) {
+                    ProgressView().tint(.white)
+                    Text(photoLoading ? "正在获取腾讯地图街景…" : "正在获取街景…")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            } else if trimmedKey.isEmpty {
+                keyGuide
+                    .padding(.horizontal, 6)
+            } else {
+                VStack(spacing: 12) {
+                    Image(systemName: "photo.badge.exclamationmark")
+                        .font(.system(size: 30))
+                        .foregroundStyle(Theme.textTertiary)
+                    Text(errorText.isEmpty ? "该位置暂无街景照片" : errorText)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 24)
+                    HStack(spacing: 10) {
+                        Button {
+                            Task { await loadTencent(heading: heading) }
+                        } label: {
+                            Text("重试")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 11)
+                                .background(Capsule().fill(Theme.accent))
+                        }
+                        .buttonStyle(PressableStyle())
+                        Button {
+                            photo = nil
+                            scene = nil
+                            loading = false
+                            errorText = ""
+                            keyDraft = trimmedKey
+                        } label: {
+                            Text("更换 Key")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 11)
+                                .background(Capsule().fill(Theme.card2))
+                        }
+                        .buttonStyle(PressableStyle())
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    private var headingBar: some View {
+        HStack(spacing: 8) {
+            headingChip("北", 0)
+            headingChip("东", 90)
+            headingChip("南", 180)
+            headingChip("西", 270)
+            Spacer(minLength: 0)
+            Button {
+                Task { await loadTencent(heading: (heading + 300) % 360) }
+            } label: {
+                Image(systemName: "rotate.left")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 32)
+                    .background(Circle().fill(Theme.card2))
+            }
+            .buttonStyle(PressableStyle())
+            Button {
+                Task { await loadTencent(heading: (heading + 60) % 360) }
+            } label: {
+                Image(systemName: "rotate.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 32)
+                    .background(Circle().fill(Theme.card2))
+            }
+            .buttonStyle(PressableStyle())
+        }
+        .padding(.horizontal, 12)
+    }
+
+    private func headingChip(_ t: String, _ h: Int) -> some View {
+        Button {
+            Task { await loadTencent(heading: h) }
+        } label: {
+            Text(t)
+                .font(.system(size: 12.5, weight: .bold))
+                .foregroundStyle(heading == h ? Color.white : Theme.textSecondary)
+                .frame(width: 36, height: 32)
+                .background(Capsule().fill(heading == h ? Theme.accent : Theme.card2))
+        }
+        .buttonStyle(PressableStyle())
+    }
+
+    private var keyGuide: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "key.horizontal.fill")
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+            Text("广州出口街景需要腾讯地图 Key")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(.white)
+            Text("Apple 地图街景（Look Around）不覆盖中国大陆。改用腾讯地图街景：到腾讯位置服务控制台免费创建一个 Key（勾选 WebServiceAPI），粘贴到下面即可加载这个出口的实景照片。")
+                .font(.system(size: 12.5))
+                .foregroundStyle(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("粘贴腾讯位置服务 Key", text: $keyDraft)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 11)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card2))
+            HStack(spacing: 10) {
+                Button {
+                    let k = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    apiKey = k
+                    if !k.isEmpty { Task { await loadTencent(heading: heading) } }
+                } label: {
+                    Text("保存并加载街景")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Capsule().fill(Theme.accent.opacity(draftEmpty ? 0.35 : 1)))
+                }
+                .buttonStyle(PressableStyle())
+                .disabled(draftEmpty)
+                Button {
+                    if let u = URL(string: StreetViewService.applyKeyURL) {
+                        openURL(u)
+                    }
+                } label: {
+                    Text("去申请 Key")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .background(Capsule().fill(Theme.card2))
+                }
+                .buttonStyle(PressableStyle())
+            }
+        }
+        .padding(18)
+    }
+
+    // MARK: 加载
+
+    private func loadAll() async {
         let req = MKLookAroundSceneRequest(coordinate: target.coord)
-        let s = try? await req.scene
+        if let s = try? await req.scene {
+            await MainActor.run {
+                scene = s
+                loading = false
+            }
+            return
+        }
+        await MainActor.run { loading = false }
+        let k = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !k.isEmpty {
+            await loadTencent(heading: heading)
+        }
+    }
+
+    private func loadTencent(heading h: Int) async {
         await MainActor.run {
-            scene = s
-            loading = false
+            photoLoading = true
+            errorText = ""
+        }
+        let res = await StreetViewService.shared.image(
+            lat: target.coord.latitude,
+            lon: target.coord.longitude,
+            heading: h
+        )
+        await MainActor.run {
+            photoLoading = false
+            switch res {
+            case .success(let img):
+                heading = h
+                photo = img
+                errorText = ""
+            case .failure(let e):
+                errorText = e.message
+            }
         }
     }
 

@@ -2,13 +2,27 @@
 
 真正的 iPhone 原生 App（SwiftUI），不是网页套壳：**SwiftUI + Liquid Glass + MapKit + CoreLocation + ActivityKit（灵动岛 / 锁屏实时活动）+ WidgetKit**，界面按 **苹果人机界面指南（HIG）** 设计；由 **GitHub Actions（macOS Runner + Xcode）** 自动编译并发布 **未签名 `.ipa`** 到 Releases。
 
-> 地铁：19 条线 / 21 条运行路径 / 317 站 + 首末班与全天时刻表，离线内置，地铁到站倒计时由内置时刻表每秒推算；公交：接入车来了（chelaile）公开接口，全市 1345 条公交线路 / 2422 个方向 / 约 5.3 万个站点离线内置，**每站实时到站时间在线查询**（每 15 秒刷新）；地图站点坐标来自 OpenStreetMap 离线坐标；天气来自 Open-Meteo 公开接口；出口街景来自 Apple 地图 Look Around（在线功能需要网络）。
+> 地铁：19 条线 / 21 条运行路径 / 317 站 + 首末班与全天时刻表，离线内置，地铁到站倒计时由内置时刻表每秒推算；公交：接入车来了（chelaile）公开接口，全市 1345 条公交线路 / 2422 个方向 / 约 5.3 万个站点离线内置，**每站实时到站时间在线查询**（每 15 秒刷新）；地图站点坐标来自 OpenStreetMap 离线坐标；天气来自 Open-Meteo 公开接口；出口街景改用腾讯地图街景（Apple 街景不覆盖中国大陆，在 App 内填一次免费的腾讯位置服务 Key 即可）；打开 App 先定位 → 最近地铁站自动上灵动岛显示双方向到达剩余时间。
 
 ## 下载 IPA
 
 - Releases：<https://github.com/Ipo207/yangcheng-transit-ios/releases/latest>
-- 产物：`YangchengTransit-1.5.0-unsigned.ipa`（**未签名**）
+- 产物：`YangchengTransit-1.6.0-unsigned.ipa`（**未签名**）
 - 安装（自签）：Windows / Mac 用 **Sideloadly / AltStore / 爱思助手** 等，用你自己的 Apple ID 签名安装（免费账号 7 天需重签，付费开发者 1 年）；越狱 / TrollStore 设备可直接安装。
+
+## v1.6.0 更新
+
+- **修复出口街景加载不出来**：Apple 地图 Look Around 街景只覆盖 87 个国家和地区，**不包含中国大陆**，所以在广州所有出口都取不到街景。本版改为：
+  - 优先尝试 Apple Look Around（境外 / 港澳仍可用）；
+  - 广州出口改用 **腾讯地图街景静态图 API**（`https://apis.map.qq.com/ws/streetview/v1/image`，`size=960x640&location=纬度,经度&heading=0/90/180/270`），在出口街景页或「数据说明」里粘贴一次 **腾讯位置服务 Key**（lbs.qq.com 控制台免费创建，勾选 WebServiceAPI）即可加载该出口实景照片；
+  - 街景页支持 **北 / 东 / 南 / 西** 四向切换与左右转 60°，图片内存缓存，加载失败给出具体原因（Key 无效 / 无覆盖 / 网络异常）并可重试或更换 Key；
+  - 未填 Key 时不再只显示一句「暂无街景」，而是页内直接说明原因 + 输入框 + 「去申请 Key」按钮。
+- **启动定位 → 最近地铁站 → 灵动岛双方向倒计时**：
+  - 打开 App 先申请定位权限（`requestWhenInUseAuthorization`），拿到位置后用离线坐标（333 站）找最近地铁站；
+  - 自动以该站主线路开启 **ActivityKit 实时活动**：灵动岛展开态 / 锁屏卡片同时显示 **两个方向的到达剩余时间**（`Text(timerInterval:)` 系统逐秒倒计时；首班前显示距首班倒计时，收车显示已收车），并附「后两班 / 首班」时间、线路首末班与「距你 xxx 米」；
+  - 灵动岛紧凑态显示线路徽标 + 较快方向的倒计时，最小态显示线路徽标；
+  - App 在前台每 20 秒按时刻表刷新一次，回到前台自动重算；同一站重复启动不会堆叠多个活动；站点详情页手动单方向灵动岛功能保留。
+- 版本 v1.6.0（build 7），「数据说明」页新增腾讯街景 Key 输入框并更新接口说明。
 
 ## v1.5.0 更新
 
