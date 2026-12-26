@@ -138,6 +138,18 @@ struct StationEntry: Identifiable, Hashable {
     let lines: [StationLine]
 }
 
+/// 单个出入口：e 为出口编号（如 "A"、"D1"、"市政通道五"），a 为周边道路 / 地标 / 设施
+struct StationExit: Decodable, Hashable {
+    let e: String
+    let a: [String]
+}
+
+/// 离线出入口数据（App/Resources/exits.json）
+struct ExitsData: Decodable {
+    let updated: String?
+    let stations: [String: [StationExit]]
+}
+
 struct PlanLeg: Identifiable, Hashable {
     var id: String { routeId + "|" + from + "|" + to }
     let routeId: String

@@ -8,6 +8,12 @@ final class TransitData {
     let metro: MetroData
     let timetable: TimetableData
     let busData: BusData
+    /// 各站出入口：[站名: [出口]]
+    let exits: [String: [StationExit]]
+    /// 出入口数据更新日期
+    let exitsUpdated: String
+    let exitsStationCount: Int
+    let exitsTotal: Int
 
     let routeById: [String: MetroRoute]
     let lineById: [String: MetroLine]
@@ -28,6 +34,18 @@ final class TransitData {
         metro = Self.load("metro")
         timetable = Self.load("timetable")
         busData = Self.load("bus")
+
+        if let ex: ExitsData = Self.loadOptional("exits") {
+            exits = ex.stations
+            exitsUpdated = ex.updated ?? ""
+            exitsStationCount = ex.stations.count
+            exitsTotal = ex.stations.values.reduce(0) { $0 + $1.count }
+        } else {
+            exits = [:]
+            exitsUpdated = ""
+            exitsStationCount = 0
+            exitsTotal = 0
+        }
 
         var rm: [String: MetroRoute] = [:]
         for r in metro.routes { rm[r.id] = r }
@@ -50,6 +68,18 @@ final class TransitData {
         } catch {
             fatalError("解析 \(name).json 失败：\(error)")
         }
+    }
+
+    /// 可选资源：文件缺失或解码失败时返回 nil（不崩溃，App 与小组件扩展共用）
+    private static func loadOptional<T: Decodable>(_ name: String) -> T? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// 某个站的出入口列表（未收录返回空数组）
+    func exits(for station: String) -> [StationExit] {
+        exits[station] ?? []
     }
 
     // MARK: - 日期 / 开通状态

@@ -99,6 +99,8 @@ struct StationSheetView: View {
                         }
                     }
 
+                    StationExitsCard(station: row.name, isOpen: row.open)
+
                     LiveActivityCard(route: route, station: row.name, direction: labels[sDir], routeId: routeId, index: index, dir: sDir, refresh: $feedback)
                 }
                 .padding(.horizontal, 20)
@@ -297,4 +299,134 @@ struct LiveActivityCard: View {
         }
         .buttonStyle(PressableStyle())
     }
+}
+
+// MARK: - 出入口详情（离线数据 exits.json）
+
+struct StationExitsCard: View {
+    let station: String
+    let isOpen: Bool
+    @State private var expanded = false
+
+    private let collapsedCount = 5
+
+    var body: some View {
+        let list = TransitData.shared.exits(for: station)
+        let shown = (expanded || list.count <= collapsedCount + 2) ? list : Array(list.prefix(collapsedCount))
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "door.left.hand.open")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                Text("出入口")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                Spacer(minLength: 4)
+                if !list.isEmpty {
+                    Text("\(list.count) 个出口")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.textTertiary)
+                }
+            }
+
+            if list.isEmpty {
+                Text(isOpen ? "暂未收录该站出入口信息" : "新线开通后公布出入口信息")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.textSecondary)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(shown.enumerated()), id: \.offset) { i, ex in
+                        ExitDetailRow(ex: ex)
+                        if i < shown.count - 1 {
+                            Divider()
+                                .overlay(Color.white.opacity(0.08))
+                                .padding(.leading, 42)
+                        }
+                    }
+                }
+
+                if list.count > collapsedCount + 2 {
+                    Button {
+                        withAnimation(.snappy(duration: 0.28)) { expanded.toggle() }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(expanded ? "收起" : "展开全部 \(list.count) 个出口")
+                                .font(.system(size: 13, weight: .semibold))
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11, weight: .bold))
+                                .rotationEffect(.degrees(expanded ? 180 : 0))
+                        }
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .sensoryFeedback(.selection, trigger: expanded)
+                }
+            }
+
+            if !list.isEmpty, let updated = TransitData.shared.exitsUpdated.nilIfEmpty {
+                Text("出入口数据更新于 \(updated)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(corner: 22, radius: 14)
+    }
+}
+
+private struct ExitDetailRow: View {
+    let ex: StationExit
+
+    private var isLetter: Bool {
+        ex.e.count <= 2 && !ex.e.isEmpty && ex.e.unicodeScalars.allSatisfy { $0.isASCII }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Group {
+                if isLetter {
+                    Text(ex.e)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                } else {
+                    Image(systemName: "figure.walk")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: 32, height: 32)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Theme.accent.opacity(0.85))
+            )
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(isLetter ? "\(ex.e) 出口" : ex.e)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                if !ex.a.isEmpty {
+                    Text(ex.a.joined(separator: " · "))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineSpacing(2.5)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.top, 1)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 9)
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

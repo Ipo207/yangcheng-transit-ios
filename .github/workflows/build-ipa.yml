@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.2.0 · iOS 原生版（未签名 IPA）。按苹果人机界面指南（HIG）重做界面并适配 iOS 26 原生 Liquid Glass（glassEffect 卡片/返回键/分段控件/glassProminent 主按钮/系统悬浮玻璃标签栏，iOS 17–25 自动回退系统分组卡片）。新增功能：① 首页「常用站点 · 下一班」实时倒计时卡片（系统 Text(timerInterval:)）；② 广州天气与出行建议卡片（Open-Meteo 公开接口，免密钥）；③ 换乘 / 公交 / 首末班沿用；④ Apple 地图站点探索升级：站点坐标 Apple 地图优先、缺失回退 OpenStreetMap Nominatim，附近同时检索地铁站与公交站，点按条目调用 Apple 地图步行导航；⑤ 新增主屏小组件「下一班到站」（WidgetKit），外加灵动岛 / 锁屏倒计时（ActivityKit）。内置 19 条地铁线 / 21 条运行路径 / 317 站、6 条公交线路。安装方式：使用 Sideloadly / AltStore / 爱思助手等工具用自己的 Apple ID 自签安装。"
-          if gh release view v1.2.0 >/dev/null 2>&1; then
-            gh release edit v1.2.0 --title "羊城出行 v1.2.0（iOS 原生 · HIG + 液态玻璃 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.3.0 · iOS 原生版（未签名 IPA）。本版新增：每个地铁站的「出入口详情」——在站点详情页倒计时下方展示该站全部出口编号及周边道路 / 地标 / 设施，可展开收起；内置离线出入口数据覆盖 318 座车站、1228 个出入口（2026-12-26 整理，12 号线中段与 13 号线二期等预留新站开通后公布）。沿用 v1.2.0：苹果 HIG + iOS 26 原生 Liquid Glass（glassEffect 卡片 / 玻璃按钮 / 系统悬浮玻璃标签栏），首页常用站点下一班倒计时（系统 Text(timerInterval:)）、广州天气卡片（Open-Meteo）、Apple 地图站点探索与步行导航、主屏小组件与灵动岛 / 锁屏实时活动。安装方式：使用 Sideloadly / AltStore / 爱思助手等工具用自己的 Apple ID 自签安装。"
+          if gh release view v1.3.0 >/dev/null 2>&1; then
+            gh release edit v1.3.0 --title "羊城出行 v1.3.0（iOS 原生 · 出入口详情 · 液态玻璃 · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.2.0 --title "羊城出行 v1.2.0（iOS 原生 · HIG + 液态玻璃 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.3.0 --title "羊城出行 v1.3.0（iOS 原生 · 出入口详情 · 液态玻璃 · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.2.0 "$IPA" --clobber
+          gh release upload v1.3.0 "$IPA" --clobber
 
   screenshots:
     runs-on: macos-15

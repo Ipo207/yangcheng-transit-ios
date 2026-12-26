@@ -7,8 +7,14 @@
 ## 下载 IPA
 
 - Releases：<https://github.com/Ipo207/yangcheng-transit-ios/releases/latest>
-- 产物：`YangchengTransit-1.2.0-unsigned.ipa`（**未签名**）
+- 产物：`YangchengTransit-1.3.0-unsigned.ipa`（**未签名**）
 - 安装（自签）：Windows / Mac 用 **Sideloadly / AltStore / 爱思助手** 等，用你自己的 Apple ID 签名安装（免费账号 7 天需重签，付费开发者 1 年）；越狱 / TrollStore 设备可直接安装。
+
+## v1.3.0 更新
+
+- **每个地铁站加入出入口详情**：站点详情页倒计时卡片下方新增「出入口」玻璃卡片，按出口逐条列出口编号（如 A、D1、市政通道五）和周边道路 / 地标 / 设施；出口较多（广州南站 16 个）时默认收起前 5 个，可一键展开 / 收起。
+- 离线内置 `exits.json`：覆盖 **318 座车站、1228 个出入口**（2026-12-26 整理），数据缺失的预留新站（12 号线中段、13 号线二期等）显示「新线开通后公布出入口信息」。
+- 数据说明页新增「出入口详情」一项，版本升至 1.3.0。
 
 ## v1.2.0 更新
 
@@ -30,7 +36,7 @@
 | 标签页 | 内容 |
 | --- | --- |
 | 首页 | 实时时钟、常用站点下一班倒计时、广州天气、新线开通倒计时、全线路况一览、收藏与最近浏览 |
-| 地铁 | 19 条线路网格（含 12 号线东西段、13 号线二期西段预留开通 2026-12-30、未开通站点置灰「预留」）、搜索站点直跳 |
+| 地铁 | 19 条线路网格（含 12 号线东西段、13 号线二期西段预留开通 2026-12-30、未开通站点置灰「预留」）、搜索站点直跳；站点详情页含到站倒计时、换乘直达、**出入口详情（出口 + 周边道路 / 地标）**、灵动岛倒计时 |
 | 换乘 | 起点 → 终点换乘规划：最少换乘 / 最少站数、区间首末班校验、每段线路 ETA |
 | 公交 | 6 条公交线路（38 / 66 / 124 / 244 / 479 / 424）首末班、发车间隔、站点列表、下一班等待时间 |
 | 地图 | **Apple 地图（MapKit）**：按线路检索站点坐标、彩色线路折线 + 站名气泡；**CoreLocation** 定位后查附近地铁站 / 公交站并按距离排序，点按步行导航 |
@@ -56,7 +62,7 @@ App/
   YangchengTransitApp / UI/RootView.swift   入口 + 原生 TabView 导航
   Core/                         Models / TransitData / ScheduleEngine / FavoritesStore / AppState / LiveActivityManager / WeatherService
   UI/                           Theme / HomeView / HomeCards / MetroListView / LineDetailView / StationSheetView / PlannerView / BusViews / HoursView / MapExplorerView
-  Resources/                    metro.json / timetable.json / bus.json（由腕表版数据转换）
+  Resources/                    metro.json / timetable.json / bus.json（由腕表版数据转换）+ exits.json（站点出入口，仅主 App 打包）
   Assets.xcassets/              AppIcon（1024）等
 Shared/                         ColorHex / ArrivalActivityAttributes
 Widgets/                        ArrivalWidgets.swift（Live Activity）+ NextTrainWidget.swift（主屏小组件）
@@ -78,4 +84,4 @@ open YangchengTransit.xcodeproj   # 在 Xcode 中选真机 / 模拟器运行
 
 ## 数据与版权
 
-数据整理自广州地铁 / 广州公交公开线网资料，仅供参考，请以现场运营信息为准。代码 MIT。
+数据整理自广州地铁 / 广州公交公开线网资料与广州本地宝公开出入口页面，仅供参考，请以现场运营信息为准。代码 MIT。
