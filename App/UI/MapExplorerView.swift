@@ -225,10 +225,7 @@ struct MapExplorerView: View {
 
             if pins.count >= 2, let route = TransitData.shared.routeById[selectedRouteId] {
                 MapPolyline(coordinates: pins.map { $0.coordinate })
-                    .stroke(
-                        Color(hex: route.color),
-                        style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
-                    )
+                    .stroke(Color(hex: route.color), lineWidth: 4.5)
             }
 
             ForEach(pins) { pin in

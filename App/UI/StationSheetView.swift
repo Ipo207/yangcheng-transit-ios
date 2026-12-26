@@ -602,11 +602,10 @@ struct ExitPhotoSheet: View {
                             Map(initialPosition: .region(MKCoordinateRegion(
                                 center: target.coord,
                                 span: MKCoordinateSpan(latitudeDelta: 0.004, longitudeDelta: 0.004)
-                            ))) {
+                            )), interactionModes: []) {
                                 Marker("\(station) \(exitTitle)", coordinate: target.coord)
                                     .tint(Theme.accent)
                             }
-                            .interactionModes([])
                             .frame(height: 260)
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                             Text("该位置暂无 Apple 街景照片，已显示出口地图位置；可点下方按钮在 Apple 地图中查看")
