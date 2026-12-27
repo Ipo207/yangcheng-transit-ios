@@ -54,10 +54,12 @@ jobs:
         run: brew install xcodegen || brew link xcodegen
 
       - name: Run app in iOS Simulator and take screenshots
+        id: shots
+        continue-on-error: true
         run: bash Scripts/screenshot-sim.sh
 
       - name: Upload screenshots artifact
-        if: always()
+        if: always() && steps.shots.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
           name: simulator-screenshots
