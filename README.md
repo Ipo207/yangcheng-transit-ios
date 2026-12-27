@@ -7,8 +7,15 @@
 ## 下载 IPA
 
 - Releases：<https://github.com/Ipo207/yangcheng-transit-ios/releases/latest>
-- 产物：`YangchengTransit-1.13.2-unsigned.ipa`（**未签名**）
+- 产物：`YangchengTransit-1.13.3-unsigned.ipa`（**未签名**）
 - 安装（自签）：Windows / Mac 用 **Sideloadly / AltStore / 爱思助手** 等，用你自己的 Apple ID 签名安装（免费账号 7 天需重签，付费开发者 1 年）；越狱 / TrollStore 设备可直接安装。
+
+## v1.13.3 更新
+
+- **补齐全网线路联网实时**：为 9、10、13、14、14 号线支线、21、22 号线和广佛线补全 57 个车站编号，这些线路的新站现在也能单独查询联网到站时间；整条线路的实时列车和左侧轨道区间同步覆盖。
+- 12 号线西洲 / 新市墟、14 号线新市墟、广佛线石溪等接口暂无单站编号的站点，继续用整条线路列车时刻表兜底显示联网到站时间。
+- APM 线官方接口暂无实时数据，线路页明确显示「暂未接入」，不再误报「暂无实时」。
+- 版本 v1.13.3（build 21）。
 
 ## v1.13.2 更新
 

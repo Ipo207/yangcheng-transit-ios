@@ -231,6 +231,7 @@ struct LineDetailView: View {
             if !sLive.supported { return .muted("暂无实时") }
         }
         if mapped, lLive == nil, lLoading { return .loading }
+        if let lLive = lLive, !lLive.supported { return .muted("暂未接入") }
         if MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now) { return .muted("已收车") }
         return .muted("暂无实时")
     }
