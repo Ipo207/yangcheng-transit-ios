@@ -421,7 +421,7 @@ struct LiveTrainsCard: View {
                 }
             }
 
-            if let info = tracker.trackedInfo, info.routeId == route.id {
+            if let info = tracker.trackedInfo, info.routeId == route.id, !info.state.isStationMode {
                 trackingBanner(info)
             }
 

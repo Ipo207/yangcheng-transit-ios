@@ -12,6 +12,7 @@ struct StationSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var sDir: Int
     @State private var feedback: Int = 0
+    @State private var toastText: String? = nil
 
     init(routeId: String, index: Int, initialDir: Int, app: AppState, favs: FavoritesStore, onDirChange: @escaping (Int) -> Void = { _ in }) {
         self.routeId = routeId
@@ -106,7 +107,21 @@ struct StationSheetView: View {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         let live = realtime.stationLive(routeId: routeId, index: index, dir: sDir)
                         let loading = realtime.isStationLoading(routeId: routeId, index: index, dir: sDir)
-                        ArrivalHeroCard(route: route, routeId: routeId, index: index, dir: sDir, live: live, loading: loading, now: context.date)
+                        VStack(alignment: .leading, spacing: 14) {
+                            ArrivalHeroCard(route: route, routeId: routeId, index: index, dir: sDir, live: live, loading: loading, now: context.date)
+                            UpcomingTrainsCard(
+                                route: route,
+                                routeId: routeId,
+                                index: index,
+                                dir: sDir,
+                                station: row.name,
+                                direction: labels[sDir],
+                                live: live,
+                                loading: loading,
+                                now: context.date,
+                                onToast: { toastText = $0 }
+                            )
+                        }
                     }
 
                     if !row.transfers.isEmpty {
@@ -126,6 +141,10 @@ struct StationSheetView: View {
                 .padding(.bottom, 28)
             }
             .scrollIndicators(.hidden)
+        }
+        .overlay(alignment: .bottom) {
+            ToastView(text: $toastText)
+                .padding(.bottom, 38)
         }
         .task(id: "\(routeId)#\(index)#\(sDir)") {
             while !Task.isCancelled {
@@ -217,6 +236,300 @@ struct ArrivalHeroCard: View {
         case "unavailable", "empty", "error": return "实时到站"
         default: return info.ok ? "下一班到站" : "实时到站"
         }
+    }
+}
+
+// MARK: - 近五班列车（可追踪单班到站，灵动岛显示倒计时）
+
+struct UpcomingTrainsCard: View {
+    let route: MetroRoute
+    let routeId: String
+    let index: Int
+    let dir: Int
+    let station: String
+    let direction: String
+    let live: StationLive?
+    let loading: Bool
+    let now: Date
+    var onToast: (String) -> Void = { _ in }
+
+    @ObservedObject private var tracker = LiveActivityManager.shared
+
+    private var lineColor: Color { Color(hex: route.color) }
+
+    private var trains: [StationTrainArrival] {
+        guard let live = live, live.supported, live.error == nil else { return [] }
+        return Array(live.trains.prefix(5))
+    }
+
+    private var activeInfo: TrackedTrainInfo? {
+        guard let info = tracker.trackedInfo,
+              info.routeId == routeId,
+              info.state.isStationMode,
+              info.state.stationTargetName == station else { return nil }
+        return info
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "tram.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(lineColor)
+                Text("近五班列车")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer(minLength: 4)
+                if let live = live, live.supported, live.error == nil {
+                    Text("更新 \(MetroTime.hms(live.fetchedAt))")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.textTertiary)
+                }
+            }
+
+            Text("\(direction) · 点击「追踪」后，在灵动岛 / 锁屏查看这班车到 \(station)站的实时倒计时")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let info = activeInfo {
+                trackingBanner(info)
+            }
+
+            if let live = live {
+                if !live.supported {
+                    placeholder("该站暂未接入实时列车")
+                } else if live.error != nil {
+                    placeholder("实时列车连接失败，请检查网络")
+                } else if trains.isEmpty {
+                    let outside = MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now)
+                    placeholder(outside ? "当前已收车，暂无即将到站的列车" : "当前方向暂无即将到站的列车")
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(trains) { train in
+                            trainRow(train)
+                            if train.id != (trains.last?.id ?? "") {
+                                Divider()
+                                    .overlay(Theme.separator)
+                                    .padding(.leading, 72)
+                            }
+                        }
+                    }
+                }
+            } else {
+                placeholder(loading ? "正在联网获取近五班列车…" : "暂无实时班次")
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(corner: 24, tint: lineColor, radius: 14)
+    }
+
+    private func trainRow(_ train: StationTrainArrival) -> some View {
+        let active = tracker.isTrackingStation(routeId: routeId, station: station, trainId: train.id, trainNo: train.trainNo)
+        return UpcomingTrainRow(
+            route: route,
+            direction: direction,
+            train: train,
+            now: now,
+            isActive: active,
+            onTap: {
+                if active {
+                    tracker.stopTracking()
+                    onToast("已停止追踪到 \(station)站")
+                } else {
+                    guard tracker.isSupported else {
+                        onToast("请在系统设置中允许「羊城出行」实时活动")
+                        return
+                    }
+                    let ok = tracker.startStationTracking(
+                        route: route,
+                        index: index,
+                        dir: dir,
+                        directionLabel: direction,
+                        station: station,
+                        train: train,
+                        now: Date()
+                    )
+                    onToast(ok ? "灵动岛追踪中 · 预计 \(MetroTime.hm(train.arrival)) 到站" : "开启灵动岛追踪失败，请重试")
+                }
+            }
+        )
+    }
+
+    private func trackingBanner(_ info: TrackedTrainInfo) -> some View {
+        let t = info.state
+        let summary: String = {
+            if t.status == "arrived" { return "已到达 \(station)站" }
+            if t.status == "lost" { return t.message.isEmpty ? "正在重新定位列车…" : t.message }
+            return "预计 \(t.arrivalClockText) 到站 · \(t.statusText)"
+        }()
+        return HStack(spacing: 7) {
+            Image(systemName: "dot.radiowaves.left.and.right")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(lineColor)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("灵动岛追踪中 · 到 \(station)站")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                Text(summary)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 4)
+            Button {
+                tracker.stopTracking()
+                onToast("已停止追踪")
+            } label: {
+                Text("停止")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(lineColor)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(lineColor.opacity(0.14)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(lineColor.opacity(0.09))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(lineColor.opacity(0.28), lineWidth: 0.7)
+        )
+    }
+
+    private func placeholder(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundStyle(Theme.textTertiary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 1)
+    }
+}
+
+private struct UpcomingTrainRow: View {
+    let route: MetroRoute
+    let direction: String
+    let train: StationTrainArrival
+    let now: Date
+    let isActive: Bool
+    let onTap: () -> Void
+
+    private var lineColor: Color { Color(hex: route.color) }
+    private var isAtStationNow: Bool { now >= train.arrival && now <= train.departure }
+    private var remain: TimeInterval { train.arrival.timeIntervalSince(now) }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(MetroTime.hm(train.arrival))
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.textPrimary)
+                Text(remainText)
+                    .font(.system(size: 11, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(remainTint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .frame(width: 62, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Text(terminalText)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    if train.isExpress {
+                        tag("快车", bg: Color(hex: "#ffb020"), fg: Color(hex: "#1c1300"))
+                    }
+                    if train.isShortTurn {
+                        tag("小交路", bg: Color(hex: "#0a84ff"), fg: .white)
+                    }
+                }
+                HStack(spacing: 5) {
+                    Text(isAtStationNow ? "列车正在本站停靠" : "预计 \(MetroTime.hm(train.arrival)) 到站")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    if isAtStationNow {
+                        Text("停靠中")
+                            .font(.system(size: 9, weight: .heavy))
+                            .foregroundStyle(Color(hex: "#1c1300"))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Theme.amber))
+                    }
+                }
+            }
+
+            Spacer(minLength: 2)
+
+            Button(action: onTap) {
+                HStack(spacing: 3) {
+                    Image(systemName: isActive ? "dot.radiowaves.left.and.right" : "scope")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(isActive ? "追踪中" : "追踪")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundStyle(isActive ? Color.white : lineColor)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(isActive ? lineColor : lineColor.opacity(0.14)))
+                .overlay(
+                    Capsule().strokeBorder(lineColor.opacity(isActive ? 0 : 0.35), lineWidth: 0.7)
+                )
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel(trackButtonLabel)
+        }
+        .padding(.vertical, 9)
+    }
+
+    private var trackButtonLabel: String {
+        isActive ? "停止追踪这班列车" : "追踪预计 \(MetroTime.hm(train.arrival)) 到站的列车"
+    }
+
+    private var remainText: String {
+        if isAtStationNow { return "停靠中" }
+        if remain <= 0 { return "已到站" }
+        if remain < 60 { return "\(max(1, Int(remain.rounded(.up)))) 秒" }
+        if remain < 3600 { return "约 \(Int(remain / 60)) 分钟" }
+        return "约 \(Int(remain / 3600)) 小时 \((Int(remain) % 3600) / 60) 分"
+    }
+
+    private var remainTint: Color {
+        if isAtStationNow || remain <= 60 { return Theme.amber }
+        if remain <= 300 { return Theme.eta }
+        return Theme.textSecondary
+    }
+
+    private var terminalText: String {
+        if route.ring == true {
+            return train.terminal.isEmpty ? direction : "\(train.terminal)方向"
+        }
+        if train.terminal.isEmpty { return direction }
+        return "终到 \(train.terminal)"
+    }
+
+    private func tag(_ text: String, bg: Color, fg: Color) -> some View {
+        Text(text)
+            .font(.system(size: 9, weight: .heavy))
+            .foregroundStyle(fg)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 1.5)
+            .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(bg))
     }
 }
 

@@ -69,6 +69,25 @@ struct LiveTrainSegment: Identifiable, Equatable, Sendable {
     }
 }
 
+/// 即将到达某站的具体班次（站点详情页「近五班列车」与单班到站追踪用）
+struct StationTrainArrival: Identifiable, Equatable, Sendable {
+    let id: String
+    let trainNo: String
+    /// 到达本站的实时时刻（未按当前时间截断）
+    let arrival: Date
+    /// 离开本站的实时时刻（用于判断是否仍在站台停靠）
+    let departure: Date
+    /// 展示用终到（环线为「外环 / 内环」）
+    let terminal: String
+    let isExpress: Bool
+    let isShortTurn: Bool
+
+    var isAtStation: Bool {
+        let now = Date()
+        return arrival <= now && departure >= now
+    }
+}
+
 struct StationLive: Sendable {
     let routeId: String
     let index: Int
@@ -77,6 +96,8 @@ struct StationLive: Sendable {
     let supported: Bool
     /// 该站该方向未来到站时刻（已按时间升序；停靠中的列车保留当前时刻用于显示「即将到站」）
     let arrivals: [Date]
+    /// 即将到达本站的具体班次（按到达时刻升序）
+    let trains: [StationTrainArrival]
     /// 若首班正停靠站台，返回发车时间
     let dwellUntil: Date?
     let error: String?
@@ -375,8 +396,10 @@ enum MetroRealtimeService {
         return nil
     }
 
-    private static func arrivalsForStation(raws: [GZTrain], routeId: String, station: String, dir: Int, now: Date) -> (dates: [Date], dwellUntil: Date?) {
+    private static func arrivalsForStation(raws: [GZTrain], routeId: String, station: String, dir: Int, now: Date) -> (dates: [Date], dwellUntil: Date?, trains: [StationTrainArrival]) {
         var dates: [Date] = []
+        var trains: [StationTrainArrival] = []
+        var seen = Set<String>()
         var dwellUntil: Date?
         let route = TransitData.shared.routeById[routeId]
         for raw in raws {
@@ -399,9 +422,38 @@ enum MetroRealtimeService {
             if arr <= now && leave >= now {
                 if dwellUntil == nil || leave < (dwellUntil ?? leave) { dwellUntil = leave }
             }
+
+            let id = raw.id ?? raw.trainNo ?? "\(raw.terminal ?? "")-\(raw.arr ?? "")-\(raw.dep ?? "")"
+            if seen.insert(id).inserted {
+                let terminal: String
+                if route?.ring == true {
+                    terminal = dir == 0 ? "外环" : "内环"
+                } else {
+                    terminal = raw.terminal ?? parsedTrain?.terminal ?? ""
+                }
+                let category = raw.category ?? ""
+                let upper = category.uppercased()
+                let express = parsedTrain?.isExpress ?? (upper.contains("EXPRESS") || category.contains("快"))
+                let shortTurn = route.map { isShortTurn(routeId: routeId, terminal: terminal, route: $0) } ?? false
+                trains.append(
+                    StationTrainArrival(
+                        id: id,
+                        trainNo: raw.trainNo ?? raw.id ?? "",
+                        arrival: arr,
+                        departure: leave,
+                        terminal: terminal,
+                        isExpress: express,
+                        isShortTurn: shortTurn
+                    )
+                )
+            }
         }
         dates.sort()
-        return (dates, dwellUntil)
+        trains.sort { lhs, rhs in
+            if lhs.arrival == rhs.arrival { return lhs.trainNo < rhs.trainNo }
+            return lhs.arrival < rhs.arrival
+        }
+        return (dates, dwellUntil, trains)
     }
 
     // MARK: 单站实时
@@ -409,19 +461,19 @@ enum MetroRealtimeService {
     static func fetchStationLive(routeId: String, index: Int, dir: Int, now: Date = Date()) async -> StationLive {
         guard let route = TransitData.shared.routeById[routeId],
               index >= 0, index < route.stations.count else {
-            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: false, arrivals: [], dwellUntil: nil, error: nil)
+            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: false, arrivals: [], trains: [], dwellUntil: nil, error: nil)
         }
         let row = TransitData.shared.routeRows(routeId)[index]
         let station = route.stations[index].name
         let lineIds = MetroRealtimeMap.lineIds(routeId: routeId, station: station, dir: dir)
         guard row.open, !lineIds.isEmpty, let stationNo = MetroRealtimeMap.stationNos[station] else {
-            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: false, arrivals: [], dwellUntil: nil, error: nil)
+            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: false, arrivals: [], trains: [], dwellUntil: nil, error: nil)
         }
 
         await stationGate.acquire()
         if Task.isCancelled {
             await stationGate.release()
-            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], dwellUntil: nil, error: "已取消")
+            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], trains: [], dwellUntil: nil, error: "已取消")
         }
         var raws: [GZTrain] = []
         var anyOK = false
@@ -438,10 +490,10 @@ enum MetroRealtimeService {
         }
         await stationGate.release()
         if Task.isCancelled {
-            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], dwellUntil: nil, error: "已取消")
+            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], trains: [], dwellUntil: nil, error: "已取消")
         }
         if !anyOK {
-            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], dwellUntil: nil, error: lastErr ?? "网络连接失败")
+            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], trains: [], dwellUntil: nil, error: lastErr ?? "网络连接失败")
         }
         let parsed = arrivalsForStation(raws: raws, routeId: routeId, station: station, dir: dir, now: now)
         return StationLive(
@@ -451,6 +503,7 @@ enum MetroRealtimeService {
             fetchedAt: Date(),
             supported: true,
             arrivals: parsed.dates,
+            trains: parsed.trains,
             dwellUntil: parsed.dwellUntil,
             error: nil
         )

@@ -30,13 +30,8 @@ struct ArrivalLiveActivity: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     if let track = context.state.tracking {
-                        LineBadgeView(
-                            text: context.attributes.lineBadge,
-                            colorHex: context.attributes.lineColorHex,
-                            fgHex: context.attributes.lineFgHex,
-                            size: 26
-                        )
-                        .padding(.leading, 4)
+                        TrackStationPill(attrs: context.attributes, track: track, height: 26)
+                            .padding(.leading, 4)
                     } else {
                         AttributeStationPill(attrs: context.attributes, height: 26)
                             .padding(.leading, 4)
@@ -70,12 +65,11 @@ struct ArrivalLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.center) {
                     if let track = context.state.tracking {
-                        Text(track.trainNo)
+                        Text(track.isStationMode ? "到 \(track.stationTargetName)站" : "\(track.pillStationName)站")
                             .font(.system(size: 16, weight: .heavy, design: .rounded))
-                            .monospacedDigit()
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                            .minimumScaleFactor(0.65)
                     } else if context.state.isDual {
                         Text("\(context.attributes.stationName)站")
                             .font(.system(size: 16, weight: .heavy, design: .rounded))
@@ -119,20 +113,7 @@ struct ArrivalLiveActivity: Widget {
                 }
             } compactLeading: {
                 if let track = context.state.tracking {
-                    HStack(spacing: 4) {
-                        LineBadgeView(
-                            text: context.attributes.lineBadge,
-                            colorHex: context.attributes.lineColorHex,
-                            fgHex: context.attributes.lineFgHex,
-                            size: 19
-                        )
-                        Text(track.trainNo)
-                            .font(.system(size: 11.5, weight: .heavy, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.55)
-                    }
+                    TrackStationPill(attrs: context.attributes, track: track, height: 22)
                 } else {
                     AttributeStationPill(attrs: context.attributes, height: 22)
                 }
@@ -349,14 +330,9 @@ struct LockScreenTrackView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 10) {
-                LineBadgeView(
-                    text: context.attributes.lineBadge,
-                    colorHex: context.attributes.lineColorHex,
-                    fgHex: context.attributes.lineFgHex,
-                    size: 36
-                )
+                TrackStationPill(attrs: context.attributes, track: track, height: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(context.attributes.lineName) · 列车 \(track.trainNo)")
+                    Text("\(context.attributes.lineName) · \(track.isStationMode ? "到 \(track.stationTargetName)站" : "\(track.pillStationName)站")")
                         .font(.system(size: 14.5, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -390,7 +366,7 @@ struct LockScreenTrackView: View {
                     .minimumScaleFactor(0.62)
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 0) {
-                    if track.isActiveMotion {
+                    if track.isActiveMotion && track.status != "arrived" {
                         Text(track.countdownTitle)
                             .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(Color.white.opacity(0.62))
@@ -399,7 +375,7 @@ struct LockScreenTrackView: View {
                 }
             }
 
-            if track.isActiveMotion {
+            if track.isActiveMotion && !track.isStationMode {
                 ProgressView(timerInterval: trackProgressRange(track), countsDown: false)
                     .progressViewStyle(.linear)
                     .tint(Color(hex: context.attributes.lineColorHex))
@@ -463,6 +439,11 @@ struct LockScreenTrackView: View {
     }
 
     private var footerText: String {
+        if track.isStationMode {
+            if track.status == "arrived" { return "列车已到达 \(track.stationTargetName)站 · 实际以站台为准" }
+            if !track.message.isEmpty { return "\(track.message) · 更新于 \(track.updatedText)" }
+            return "实时到站每 12 秒刷新 · 实际以站台为准"
+        }
         if track.status == "lost" || track.status == "finished" {
             return "上次位置 \(track.from) → \(track.to)"
         }
@@ -496,7 +477,7 @@ struct TrackExpandedBottom: View {
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 1) {
-                    if track.isActiveMotion {
+                    if track.isActiveMotion && track.status != "arrived" {
                         Text(track.countdownTitle)
                             .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(Color.white.opacity(0.6))
@@ -504,7 +485,7 @@ struct TrackExpandedBottom: View {
                     TrackCountdownText(track: track, size: 21)
                 }
             }
-            if track.isActiveMotion {
+            if track.isActiveMotion && !track.isStationMode {
                 ProgressView(timerInterval: trackProgressRange(track), countsDown: false)
                     .progressViewStyle(.linear)
                     .tint(Color(hex: attrs.lineColorHex))
@@ -543,6 +524,11 @@ struct TrackExpandedBottom: View {
     }
 
     private var footerText: String {
+        if track.isStationMode {
+            if track.status == "arrived" { return "已到达 \(track.stationTargetName)站 · 实际以站台为准" }
+            if !track.message.isEmpty { return "\(track.message) · 更新于 \(track.updatedText)" }
+            return "更新于 \(track.updatedText) · 每 12 秒刷新"
+        }
         if track.status == "lost" || track.status == "finished" {
             return "上次位置 \(track.from) → \(track.to)"
         }
@@ -559,7 +545,9 @@ struct TrackCountdownText: View {
 
     var body: some View {
         Group {
-            if track.status == "lost" {
+            if track.status == "arrived" {
+                Text("已到站")
+            } else if track.status == "lost" {
                 Text("定位中")
             } else if track.status == "finished" {
                 Text("已结束")
@@ -567,7 +555,7 @@ struct TrackCountdownText: View {
                 let end = max(track.segmentEnd, Date().addingTimeInterval(1))
                 Text(timerInterval: Date()...end, countsDown: true, showsHours: false)
             } else {
-                Text(track.atStation ? "即将发车" : "即将到站")
+                Text(track.isStationMode ? "即将到站" : (track.atStation ? "即将发车" : "即将到站"))
             }
         }
         .font(.system(size: size, weight: .heavy, design: .rounded))
@@ -582,17 +570,11 @@ struct TrackCompactCountdown: View {
     let track: TrainTrackState
 
     var body: some View {
-        HStack(spacing: 2) {
-            if track.isActiveMotion {
-                Image(systemName: track.atStation ? "pause.fill" : "arrow.right")
-                    .font(.system(size: 8, weight: .black))
-            }
-            TrackCountdownText(track: track, size: 12)
-        }
-        .foregroundStyle(.white)
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
-        .frame(maxWidth: 68, alignment: .trailing)
+        TrackCountdownText(track: track, size: 13)
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(maxWidth: 68, alignment: .trailing)
     }
 }
 
@@ -674,6 +656,18 @@ struct AttributeStationPill: View {
 
     var body: some View {
         let code = TransitData.shared.stationCode(routeId: attrs.lineId, station: attrs.stationName)
+        WidgetStationPill(badge: attrs.lineBadge, code: code, colorHex: attrs.lineColorHex, fgHex: attrs.lineFgHex, height: height)
+    }
+}
+
+/// 追踪灵动岛 / 锁屏左侧：列车将到达（或正停靠）车站的广州地铁「药丸」编号
+struct TrackStationPill: View {
+    let attrs: ArrivalActivityAttributes
+    let track: TrainTrackState
+    var height: CGFloat = 22
+
+    var body: some View {
+        let code = TransitData.shared.stationCode(routeId: attrs.lineId, station: track.pillStationName)
         WidgetStationPill(badge: attrs.lineBadge, code: code, colorHex: attrs.lineColorHex, fgHex: attrs.lineFgHex, height: height)
     }
 }

@@ -41,10 +41,49 @@ struct TrainTrackState: Codable, Hashable {
     var updatedText: String
     /// 异常/结束提示，如「实时连接中断 · 正在重试」「本趟列车已结束运营」
     var message: String
+    /// "station" 表示追踪某班车到指定车站；nil / "line" 表示追踪线路上的当前运行列车
+    var mode: String? = nil
+    /// 到站追踪的目标车站名
+    var targetStation: String? = nil
+
+    var isStationMode: Bool { mode == "station" }
 
     var isActiveMotion: Bool { status == "run" || status == "atStation" }
 
+    /// 灵动岛紧凑态 / 药丸对应的车站：
+    /// 到站追踪 = 目标站；线路追踪 = 列车正在驶向（或正停靠）的车站
+    var pillStationName: String {
+        if isStationMode {
+            if let t = targetStation, !t.isEmpty { return t }
+            return from.isEmpty ? to : from
+        }
+        return atStation ? from : to
+    }
+
+    /// 到站追踪的目标车站（线路追踪为空）
+    var stationTargetName: String {
+        if isStationMode { return targetStation ?? (from.isEmpty ? to : from) }
+        return ""
+    }
+
+    /// 预计到达时刻 HH:mm
+    var arrivalClockText: String {
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.calendar = Calendar(identifier: .gregorian)
+        df.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? TimeZone.current
+        df.dateFormat = "HH:mm"
+        return df.string(from: segmentEnd)
+    }
+
     var headline: String {
+        if isStationMode {
+            switch status {
+            case "arrived": return message.isEmpty ? "列车已到站" : message
+            case "lost": return message.isEmpty ? "正在重新定位列车…" : message
+            default: return "预计 \(arrivalClockText) 到站"
+            }
+        }
         if status == "lost" {
             return message.isEmpty ? "正在重新定位列车…" : message
         }
@@ -67,11 +106,15 @@ struct TrainTrackState: Codable, Hashable {
         switch status {
         case "lost": return "定位中"
         case "finished": return "已结束"
+        case "arrived": return "已到站"
         default: return "实时追踪"
         }
     }
 
-    var countdownTitle: String { atStation ? "距发车" : "到下一站" }
+    var countdownTitle: String {
+        if isStationMode { return "预计到站" }
+        return atStation ? "距发车" : "到下一站"
+    }
 }
 
 /// 灵动岛 / 锁屏实时活动（ActivityKit 官方框架）的数据结构，主 App 与 Widget 扩展共用
