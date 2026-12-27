@@ -44,6 +44,7 @@ jobs:
           gh release upload v1.14.0 "$IPA" --clobber
 
   screenshots:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[shots]')
     runs-on: macos-15
     timeout-minutes: 45
     steps:
