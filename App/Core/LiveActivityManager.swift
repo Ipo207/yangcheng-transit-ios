@@ -285,7 +285,7 @@ final class LiveActivityManager: ObservableObject {
 
     /// App 回到前台 / 启动时调用：恢复或校验追踪状态
     func appBecameActive() {
-        if trackedInfo != nil && trackingActivity() == nil {
+        if trackedInfo != nil && trackingActivity == nil {
             // 系统里活动已被结束（用户划掉、系统过期等）
             refreshTask?.cancel()
             refreshTask = nil
@@ -304,7 +304,7 @@ final class LiveActivityManager: ObservableObject {
 
     /// 重启 App 后接续系统里仍然存在的追踪活动
     private func restoreTrackingIfNeeded() {
-        guard let a = trackingActivity(), let state = a.content.state.tracking else { return }
+        guard let a = trackingActivity, let state = a.content.state.tracking else { return }
         activity = a
         trackedInfo = TrackedTrainInfo(
             routeId: a.attributes.lineId,
@@ -337,7 +337,7 @@ final class LiveActivityManager: ObservableObject {
     }
 
     private func refreshTrack() async {
-        guard let ctx = trackCtx, let a = trackingActivity() else { return }
+        guard let ctx = trackCtx, let a = trackingActivity else { return }
         let before = MetroRealtimeStore.shared.lineLive(routeId: ctx.routeId, dir: ctx.dir)?.fetchedAt
         await MetroRealtimeStore.shared.refreshLine(routeId: ctx.routeId, dir: ctx.dir)
         if Task.isCancelled { return }
@@ -345,7 +345,7 @@ final class LiveActivityManager: ObservableObject {
               latest.routeId == ctx.routeId,
               latest.trainId == ctx.trainId,
               latest.trainNo == ctx.trainNo,
-              let active = trackingActivity() else { return }
+              let active = trackingActivity else { return }
 
         let live = MetroRealtimeStore.shared.lineLive(routeId: latest.routeId, dir: latest.dir)
         let stillLoading = MetroRealtimeStore.shared.isLineLoading(routeId: latest.routeId, dir: latest.dir)
