@@ -45,14 +45,18 @@ struct RootView: View {
         .onAppear {
             applyLaunchArguments()
             Task { @MainActor in ArrivalChime.shared.start() }
+            LiveActivityManager.shared.appBecameActive()
             if !skipLaunchLocation {
                 // 打开应用先申请定位 → 最近地铁站上灵动岛（双方向到达剩余时间）
                 LaunchStationCoordinator.shared.bootstrap()
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active && !skipLaunchLocation {
-                LaunchStationCoordinator.shared.refreshIfAuthorized()
+            if phase == .active {
+                LiveActivityManager.shared.appBecameActive()
+                if !skipLaunchLocation {
+                    LaunchStationCoordinator.shared.refreshIfAuthorized()
+                }
             }
         }
     }

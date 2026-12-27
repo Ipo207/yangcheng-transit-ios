@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import WidgetKit
 import SwiftUI
 
@@ -15,7 +16,9 @@ struct ArrivalLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ArrivalActivityAttributes.self) { context in
             Group {
-                if context.state.isDual {
+                if let track = context.state.tracking {
+                    LockScreenTrackView(context: context, track: track)
+                } else if context.state.isDual {
                     LockScreenDualView(context: context)
                 } else {
                     LockScreenArrivalView(context: context)
@@ -26,11 +29,32 @@ struct ArrivalLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    AttributeStationPill(attrs: context.attributes, height: 26)
+                    if let track = context.state.tracking {
+                        LineBadgeView(
+                            text: context.attributes.lineBadge,
+                            colorHex: context.attributes.lineColorHex,
+                            fgHex: context.attributes.lineFgHex,
+                            size: 26
+                        )
                         .padding(.leading, 4)
+                    } else {
+                        AttributeStationPill(attrs: context.attributes, height: 26)
+                            .padding(.leading, 4)
+                    }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if context.state.isDual {
+                    if let track = context.state.tracking {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(TrackStatusStyle.dotColor(track.status))
+                                .frame(width: 5, height: 5)
+                            Text(track.statusText)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.78))
+                                .lineLimit(1)
+                        }
+                        .padding(.trailing, 4)
+                    } else if context.state.isDual {
                         Text(context.state.distanceText)
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Color.white.opacity(0.7))
@@ -45,7 +69,14 @@ struct ArrivalLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    if context.state.isDual {
+                    if let track = context.state.tracking {
+                        Text(track.trainNo)
+                            .font(.system(size: 16, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    } else if context.state.isDual {
                         Text("\(context.attributes.stationName)站")
                             .font(.system(size: 16, weight: .heavy, design: .rounded))
                             .foregroundStyle(.white)
@@ -58,7 +89,11 @@ struct ArrivalLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if context.state.isDual {
+                    if let track = context.state.tracking {
+                        TrackExpandedBottom(attrs: context.attributes, track: track)
+                            .padding(.horizontal, 4)
+                            .padding(.top, 2)
+                    } else if context.state.isDual {
                         DualDirsView(state: context.state, showNote: false)
                             .padding(.horizontal, 4)
                             .padding(.top, 2)
@@ -83,9 +118,28 @@ struct ArrivalLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                AttributeStationPill(attrs: context.attributes, height: 22)
+                if let track = context.state.tracking {
+                    HStack(spacing: 4) {
+                        LineBadgeView(
+                            text: context.attributes.lineBadge,
+                            colorHex: context.attributes.lineColorHex,
+                            fgHex: context.attributes.lineFgHex,
+                            size: 19
+                        )
+                        Text(track.trainNo)
+                            .font(.system(size: 11.5, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.55)
+                    }
+                } else {
+                    AttributeStationPill(attrs: context.attributes, height: 22)
+                }
             } compactTrailing: {
-                if context.state.isDual {
+                if let track = context.state.tracking {
+                    TrackCompactCountdown(track: track)
+                } else if context.state.isDual {
                     DirCountdownText(dir: context.state.primaryDir, size: 12, minScale: 0.65)
                         .frame(maxWidth: 64)
                 } else {
@@ -95,7 +149,16 @@ struct ArrivalLiveActivity: Widget {
                         .frame(maxWidth: 62)
                 }
             } minimal: {
-                AttributeStationPill(attrs: context.attributes, height: 22)
+                if let track = context.state.tracking {
+                    LineBadgeView(
+                        text: context.attributes.lineBadge,
+                        colorHex: context.attributes.lineColorHex,
+                        fgHex: context.attributes.lineFgHex,
+                        size: 22
+                    )
+                } else {
+                    AttributeStationPill(attrs: context.attributes, height: 22)
+                }
             }
         }
     }
@@ -275,6 +338,278 @@ struct LockScreenArrivalView: View {
                 .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.7)
         )
     }
+}
+
+// MARK: - 列车追踪 · 锁屏卡片
+
+struct LockScreenTrackView: View {
+    let context: ActivityViewContext<ArrivalActivityAttributes>
+    let track: TrainTrackState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 10) {
+                LineBadgeView(
+                    text: context.attributes.lineBadge,
+                    colorHex: context.attributes.lineColorHex,
+                    fgHex: context.attributes.lineFgHex,
+                    size: 36
+                )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(context.attributes.lineName) · 列车 \(track.trainNo)")
+                        .font(.system(size: 14.5, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Text(subtitle)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.65))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                Spacer(minLength: 4)
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(TrackStatusStyle.dotColor(track.status))
+                        .frame(width: 6, height: 6)
+                    Text(track.statusText)
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.9))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(Color.white.opacity(0.14)))
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(track.headline)
+                    .font(.system(size: 21, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.62)
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 0) {
+                    if track.isActiveMotion {
+                        Text(track.countdownTitle)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.62))
+                    }
+                    TrackCountdownText(track: track, size: 25)
+                }
+            }
+
+            if track.isActiveMotion {
+                ProgressView(timerInterval: trackProgressRange(track), countsDown: false)
+                    .progressViewStyle(.linear)
+                    .tint(Color(hex: context.attributes.lineColorHex))
+            }
+
+            HStack(spacing: 6) {
+                Text(footerText)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.62))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 4)
+                Button(intent: StopTrainTrackingIntent()) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "stop.circle.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("停止追踪")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundStyle(Color.white.opacity(0.92))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color.white.opacity(0.16)))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .background {
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(hex: context.attributes.lineColorHex).opacity(0.42),
+                        Color(hex: "#0a0f1f").opacity(0.94)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                LinearGradient(
+                    colors: [Color.white.opacity(0.14), Color.clear],
+                    startPoint: .top,
+                    endPoint: .center
+                )
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.7)
+        )
+    }
+
+    private var subtitle: String {
+        var parts: [String] = []
+        if !track.directionLabel.isEmpty { parts.append(track.directionLabel) }
+        if !track.terminal.isEmpty && track.terminal != track.directionLabel { parts.append("终到 \(track.terminal)") }
+        if track.isExpress { parts.append("快车") }
+        if track.isShortTurn { parts.append("小交路") }
+        parts.append("更新 \(track.updatedText)")
+        return parts.joined(separator: " · ")
+    }
+
+    private var footerText: String {
+        if track.status == "lost" || track.status == "finished" {
+            return "上次位置 \(track.from) → \(track.to)"
+        }
+        if !track.message.isEmpty { return track.message }
+        return "实时位置每 12 秒刷新 · 实际以站台为准"
+    }
+}
+
+// MARK: - 列车追踪 · 灵动岛展开态底部
+
+struct TrackExpandedBottom: View {
+    let attrs: ArrivalActivityAttributes
+    let track: TrainTrackState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(track.headline)
+                        .font(.system(size: 15.5, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.62)
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.62))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 1) {
+                    if track.isActiveMotion {
+                        Text(track.countdownTitle)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.6))
+                    }
+                    TrackCountdownText(track: track, size: 21)
+                }
+            }
+            if track.isActiveMotion {
+                ProgressView(timerInterval: trackProgressRange(track), countsDown: false)
+                    .progressViewStyle(.linear)
+                    .tint(Color(hex: attrs.lineColorHex))
+            }
+            HStack(spacing: 4) {
+                Text(footerText)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 4)
+                Button(intent: StopTrainTrackingIntent()) {
+                    HStack(spacing: 2) {
+                        Image(systemName: "stop.circle.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("停止")
+                            .font(.system(size: 10.5, weight: .bold))
+                    }
+                    .foregroundStyle(Color.white.opacity(0.88))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2.5)
+                    .background(Capsule().fill(Color.white.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var subtitle: String {
+        var parts: [String] = []
+        if !track.directionLabel.isEmpty { parts.append(track.directionLabel) }
+        if !track.terminal.isEmpty && track.terminal != track.directionLabel { parts.append("终到 \(track.terminal)") }
+        if track.isExpress { parts.append("快车") }
+        if track.isShortTurn { parts.append("小交路") }
+        return parts.joined(separator: " · ")
+    }
+
+    private var footerText: String {
+        if track.status == "lost" || track.status == "finished" {
+            return "上次位置 \(track.from) → \(track.to)"
+        }
+        if !track.message.isEmpty { return track.message }
+        return "更新于 \(track.updatedText) · 每 12 秒刷新"
+    }
+}
+
+// MARK: - 列车追踪 · 倒计时与状态
+
+struct TrackCountdownText: View {
+    let track: TrainTrackState
+    var size: CGFloat = 18
+
+    var body: some View {
+        Group {
+            if track.status == "lost" {
+                Text("定位中")
+            } else if track.status == "finished" {
+                Text("已结束")
+            } else if track.segmentEnd.timeIntervalSinceNow > 0.5 {
+                let end = max(track.segmentEnd, Date().addingTimeInterval(1))
+                Text(timerInterval: Date()...end, countsDown: true, showsHours: false)
+            } else {
+                Text(track.atStation ? "即将发车" : "即将到站")
+            }
+        }
+        .font(.system(size: size, weight: .heavy, design: .rounded))
+        .monospacedDigit()
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.55)
+    }
+}
+
+struct TrackCompactCountdown: View {
+    let track: TrainTrackState
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if track.isActiveMotion {
+                Image(systemName: track.atStation ? "pause.fill" : "arrow.right")
+                    .font(.system(size: 8, weight: .black))
+            }
+            TrackCountdownText(track: track, size: 12)
+        }
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .frame(maxWidth: 68, alignment: .trailing)
+    }
+}
+
+enum TrackStatusStyle {
+    static func dotColor(_ status: String) -> Color {
+        switch status {
+        case "lost": return Color(hex: "#ff9f0a")
+        case "finished": return Color.white.opacity(0.55)
+        default: return Color(hex: "#34c759")
+        }
+    }
+}
+
+func trackProgressRange(_ track: TrainTrackState) -> ClosedRange<Date> {
+    let start = min(track.segmentStart, track.segmentEnd)
+    let end = max(track.segmentEnd, start.addingTimeInterval(1))
+    return start...end
 }
 
 // MARK: - 倒计时文本（系统 timerInterval 自动跳动，无需持续刷新）

@@ -64,7 +64,8 @@ struct LineDetailView: View {
                                 live: live,
                                 loading: loading,
                                 now: now,
-                                showExpress: express != nil
+                                showExpress: express != nil,
+                                onToast: { toastText = $0 }
                             )
 
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -390,6 +391,8 @@ struct LiveTrainsCard: View {
     let loading: Bool
     let now: Date
     var showExpress: Bool = false
+    var onToast: (String) -> Void = { _ in }
+    @ObservedObject private var tracker = LiveActivityManager.shared
 
     private var lineColor: Color { Color(hex: route.color) }
 
@@ -416,6 +419,10 @@ struct LiveTrainsCard: View {
                         .monospacedDigit()
                         .foregroundStyle(Theme.textTertiary)
                 }
+            }
+
+            if let info = tracker.trackedInfo, info.routeId == route.id {
+                trackingBanner(info)
             }
 
             if let live = live, live.supported {
@@ -448,6 +455,55 @@ struct LiveTrainsCard: View {
         .glassCard(corner: 18, tint: lineColor, radius: 12)
     }
 
+    private func trackingBanner(_ info: TrackedTrainInfo) -> some View {
+        let t = info.state
+        let summary: String = {
+            if t.status == "finished" { return "本趟列车已结束运营" }
+            if t.status == "lost" { return "正在重新定位列车…" }
+            if !t.message.isEmpty { return "\(t.headline) · \(t.message)" }
+            return t.headline
+        }()
+        return HStack(spacing: 7) {
+            Image(systemName: "dot.radiowaves.left.and.right")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(lineColor)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("灵动岛追踪中 · \(info.trainNo)")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                Text(summary)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 4)
+            Button {
+                tracker.stopTracking()
+                onToast("已停止追踪 \(info.trainNo)")
+            } label: {
+                Text("停止")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(lineColor)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(lineColor.opacity(0.14)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(lineColor.opacity(0.09))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(lineColor.opacity(0.28), lineWidth: 0.7)
+        )
+    }
+
     private var dotColor: Color {
         if let live = live, live.supported, live.error == nil, !live.trains.isEmpty { return Theme.green }
         return Theme.textTertiary
@@ -462,41 +518,87 @@ struct LiveTrainsCard: View {
     }
 
     private func trainChip(_ train: LiveTrainSegment) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: "tram.fill")
-                .font(.system(size: 9.5, weight: .bold))
-                .foregroundStyle(lineColor)
-            Text(train.text)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.textPrimary.opacity(0.94))
-                .lineLimit(1)
-            if train.isShortTurn {
-                Text("小交路 · 终到\(train.terminal)")
-                    .font(.system(size: 9, weight: .heavy))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1.5)
-                    .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color(hex: "#0a84ff")))
+        let isTracking = tracker.isTracking(routeId: route.id, trainId: train.id)
+            || tracker.isTracking(routeId: route.id, trainNo: train.trainNo)
+        return Button {
+            handleTrackTap(train, isTracking: isTracking)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "tram.fill")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(lineColor)
+                Text(train.text)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary.opacity(0.94))
+                    .lineLimit(1)
+                if train.isShortTurn {
+                    Text("小交路 · 终到\(train.terminal)")
+                        .font(.system(size: 9, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1.5)
+                        .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color(hex: "#0a84ff")))
+                }
+                if showExpress {
+                    Text(train.isExpress ? "快车" : "慢车")
+                        .font(.system(size: 9, weight: .heavy))
+                        .foregroundStyle(train.isExpress ? Color(hex: "#1c1300") : Theme.textSecondary)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(train.isExpress ? Color(hex: "#ffb020") : Theme.softFill)
+                        )
+                }
+                Rectangle()
+                    .fill(lineColor.opacity(0.26))
+                    .frame(width: 0.8, height: 13)
+                    .padding(.horizontal, 1)
+                HStack(spacing: 2) {
+                    Image(systemName: isTracking ? "dot.radiowaves.left.and.right" : "scope")
+                        .font(.system(size: 9, weight: .bold))
+                    Text(isTracking ? "追踪中" : "追踪")
+                        .font(.system(size: 10.5, weight: .heavy))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(isTracking ? Color.white : lineColor)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2.5)
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(isTracking ? lineColor : lineColor.opacity(0.13))
+                )
             }
-            if showExpress {
-                Text(train.isExpress ? "快车" : "慢车")
-                    .font(.system(size: 9, weight: .heavy))
-                    .foregroundStyle(train.isExpress ? Color(hex: "#1c1300") : Theme.textSecondary)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1.5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(train.isExpress ? Color(hex: "#ffb020") : Theme.softFill)
-                    )
-            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isTracking ? lineColor.opacity(0.12) : Theme.softFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(isTracking ? lineColor : lineColor.opacity(0.42), lineWidth: isTracking ? 1.4 : 0.8)
+            )
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.softFill))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(lineColor.opacity(0.42), lineWidth: 0.8)
-        )
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: isTracking)
+    }
+
+    private func handleTrackTap(_ train: LiveTrainSegment, isTracking: Bool) {
+        if isTracking {
+            tracker.stopTracking()
+            onToast("已停止追踪 \(train.trainNo)")
+            return
+        }
+        guard tracker.isSupported else {
+            onToast("请先在 设置 > 羊城出行 中开启「实时活动」")
+            return
+        }
+        if tracker.startTracking(route: route, dir: dir, directionLabel: directionLabel, train: train, now: Date()) {
+            onToast("已开始追踪 \(train.trainNo) · 灵动岛实时显示")
+        } else {
+            onToast("开启追踪失败，请稍后重试")
+        }
     }
 }
 
