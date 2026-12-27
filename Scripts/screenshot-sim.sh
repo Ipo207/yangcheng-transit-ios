@@ -160,7 +160,7 @@ shoot() {
     echo "    launch retry $t for $name"
     sleep 5
   done
-  sleep 8
+  sleep 15
   run_to 40 xcrun simctl io "$UDID" screenshot "${OUT_DIR}/${name}.png"
   echo "shot: ${name}.png"
 }
