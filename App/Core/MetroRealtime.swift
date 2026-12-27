@@ -157,7 +157,7 @@ enum MetroTime {
 // MARK: - 接口与解析
 
 private actor StationFetchGate {
-    private let limit = 4
+    private let limit = 6
     private var active = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -204,8 +204,8 @@ enum MetroRealtimeService {
 
     private static let session: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 5
-        cfg.timeoutIntervalForResource = 8
+        cfg.timeoutIntervalForRequest = 9
+        cfg.timeoutIntervalForResource = 12
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.httpAdditionalHeaders = ["Accept": "application/json"]
         return URLSession(configuration: cfg)
@@ -222,7 +222,7 @@ enum MetroRealtimeService {
         let fetchedAt: Date
     }
 
-    private static func post<T: Decodable>(_ path: String, query: [String: String], as type: T.Type, timeout: TimeInterval = 4.5) async throws -> T {
+    private static func post<T: Decodable>(_ path: String, query: [String: String], as type: T.Type, timeout: TimeInterval = 9) async throws -> T {
         var comp = URLComponents(string: base + path)
         comp?.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let url = comp?.url else { throw URLError(.badURL) }
@@ -240,11 +240,11 @@ enum MetroRealtimeService {
     }
 
     private static func fetchStationRaw(lineId: String, stationNo: String) async throws -> [GZTrain] {
-        try await post("/station/trains", query: ["station_no": stationNo, "line_id": lineId], as: [GZTrain].self, timeout: 4.5)
+        try await post("/station/trains", query: ["station_no": stationNo, "line_id": lineId], as: [GZTrain].self, timeout: 9)
     }
 
     private static func fetchTrainDetail(trainId: String) async throws -> GZTrain {
-        try await post("/trains/detail/id", query: ["train_id": trainId], as: GZTrain.self, timeout: 3.8)
+        try await post("/trains/detail/id", query: ["train_id": trainId], as: GZTrain.self, timeout: 8)
     }
 
     // MARK: 解析工具
@@ -610,28 +610,12 @@ enum MetroRealtimeService {
         )
     }
 
-    /// 第二步：并发补列车时刻表（缓存命中后每 20 秒刷新几乎不再发请求）
-    static func fetchTrainDetails(ids: [String]) async -> [String: GZTrain] {
-        guard !ids.isEmpty else { return [:] }
-        let results = await withTaskGroup(of: (String, GZTrain?).self, returning: [(String, GZTrain?)].self) { group in
-            for id in ids {
-                group.addTask {
-                    let det: GZTrain? = try? await MetroRealtimeService.fetchTrainDetail(trainId: id)
-                    return (id, det)
-                }
-            }
-            var out: [(String, GZTrain?)] = []
-            for await r in group { out.append(r) }
-            return out
-        }
-        var out: [String: GZTrain] = [:]
-        for (id, det) in results {
-            if let det = det {
-                out[id] = det
-                await detailCache.put(id, det)
-            }
-        }
-        return out
+    /// 单列列车时刻表：命中缓存直接返回，否则请求并写回缓存；供逐列到达进度发布使用
+    static func fetchSingleTrainDetail(id: String) async -> GZTrain? {
+        if let det = await detailCache.get(id) { return det }
+        let det: GZTrain? = try? await fetchTrainDetail(trainId: id)
+        if let det = det { await detailCache.put(id, det) }
+        return det
     }
 
     static func makeLineLive(snapshot: LineTrainSnapshot, details: [String: GZTrain], now: Date = Date(), errorOverride: String? = nil) -> LineLive {
@@ -766,16 +750,36 @@ final class MetroRealtimeStore: ObservableObject {
             if Task.isCancelled { return }
             let end = min(start + 6, pending.count)
             let batch = Array(pending[start..<end])
-            let fetched = await MetroRealtimeService.fetchTrainDetails(ids: batch)
-            if Task.isCancelled { return }
-            detailFailures += batch.count - fetched.count
-            for (id, det) in fetched { details[id] = det }
-            var err: String? = snapshot.allFailed ? "网络连接失败" : nil
-            if details.isEmpty && detailFailures >= min(pending.count, 6) {
-                err = "实时列车连接失败"
-            }
-            lineLives[key] = MetroRealtimeService.makeLineLive(snapshot: snapshot, details: details, now: Date(), errorOverride: err)
             start = end
+            // 每列时刻表返回一列就立即更新一列（不等批次里最慢的那列），确保「实时列车」和轨道区间几秒内出现
+            await withTaskGroup(of: (String, GZTrain?).self) { group in
+                for id in batch {
+                    group.addTask {
+                        (id, await MetroRealtimeService.fetchSingleTrainDetail(id: id))
+                    }
+                }
+                for await (id, det) in group {
+                    if Task.isCancelled {
+                        group.cancelAll()
+                        return
+                    }
+                    if let det = det {
+                        details[id] = det
+                        lineLives[key] = MetroRealtimeService.makeLineLive(snapshot: snapshot, details: details, now: Date())
+                    } else {
+                        detailFailures += 1
+                    }
+                }
+            }
+            if Task.isCancelled { return }
+            if details.isEmpty {
+                lineLives[key] = MetroRealtimeService.makeLineLive(
+                    snapshot: snapshot,
+                    details: details,
+                    now: Date(),
+                    errorOverride: snapshot.allFailed ? "网络连接失败" : "实时列车连接失败"
+                )
+            }
         }
     }
 }
