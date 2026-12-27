@@ -103,14 +103,6 @@ struct LineDetailView: View {
                                         isExpressStop: express?.stops.contains(row.name) ?? false,
                                         markers: markersByRow[row.index] ?? []
                                     )
-                                    .task(id: "\(route.id)#\(row.index)#\(dirIdx)") {
-                                        guard row.open else { return }
-                                        while !Task.isCancelled {
-                                            await realtime.refreshStation(routeId: route.id, index: row.index, dir: dirIdx)
-                                            if Task.isCancelled { break }
-                                            try? await Task.sleep(nanoseconds: 20_000_000_000)
-                                        }
-                                    }
                                     .contentShape(Rectangle())
                                     .onTapGesture {
                                         if !row.open {
@@ -128,7 +120,7 @@ struct LineDetailView: View {
                         }
                     }
 
-                    Text("等待时间与列车区间来自联网实时数据，实际以站台显示屏为准 · 点站点查看大号倒计时")
+                    Text("实时获取中或获取失败时，站点等待时间先显示时刻表估算；实时数据到达后自动切换 · 实际以站台显示屏为准")
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -200,39 +192,29 @@ struct LineDetailView: View {
         let mapped = MetroRealtimeMap.stationNos[row.name] != nil
             && !MetroRealtimeMap.lineIds(routeId: routeId, station: row.name, dir: dirIdx).isEmpty
         let sLive = realtime.stationLive(routeId: routeId, index: row.index, dir: dirIdx)
-        let sLoading = realtime.isStationLoading(routeId: routeId, index: row.index, dir: dirIdx)
         let lLive = realtime.lineLive(routeId: routeId, dir: dirIdx)
-        let lLoading = realtime.isLineLoading(routeId: routeId, dir: dirIdx)
 
         func firstFuture(_ dates: [Date]) -> Date? {
             dates.filter { $0 >= now.addingTimeInterval(-25) }.min()
         }
 
-        // 1) 单站联网到站（有站号映射的站点最准确）
-        if mapped, let sLive = sLive, sLive.supported, sLive.error == nil {
-            if let first = firstFuture(sLive.arrivals) {
-                return .live(max(0, first.timeIntervalSince(now)))
-            }
-            if sLoading { return .loading }
-            if let lineDates = lLive?.arrivalsByStation[row.index], let first = firstFuture(lineDates) {
-                return .live(max(0, first.timeIntervalSince(now)))
-            }
-            if MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now) { return .muted("已收车") }
-            return .muted("暂无实时")
+        // 1) 单站联网到站 / 整线列车时刻汇总的联网到站
+        if mapped, let sLive = sLive, sLive.supported, sLive.error == nil,
+           let first = firstFuture(sLive.arrivals) {
+            return .live(max(0, first.timeIntervalSince(now)))
         }
-
-        // 2) 缺少单站站号（如 12 号线西洲、新市墟）或单站请求未完成 / 失败：用整条线实时列车时刻兜底
         if let lineDates = lLive?.arrivalsByStation[row.index], let first = firstFuture(lineDates) {
             return .live(max(0, first.timeIntervalSince(now)))
         }
-        if sLoading || (lLoading && lLive == nil) { return .loading }
-        if mapped, let sLive = sLive {
-            if sLive.error != nil { return .muted("连接失败") }
-            if !sLive.supported { return .muted("暂无实时") }
+
+        // 2) 实时还没回来 / 获取失败 / 暂无实时：先显示本地时刻表估算，实时到了自动切换
+        let sched = ScheduleEngine.arrInfo(routeId, row.index, dirIdx, now)
+        if sched.status == "run" || sched.status == "before" {
+            return .timetable(max(0, sched.waitSec))
         }
-        if mapped, lLive == nil, lLoading { return .loading }
-        if let lLive = lLive, !lLive.supported { return .muted("暂未接入") }
-        if MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now) { return .muted("已收车") }
+        if sched.status == "closed" {
+            return .muted("已收车")
+        }
         return .muted("暂无实时")
     }
 
@@ -522,6 +504,7 @@ struct LiveTrainsCard: View {
 
 enum StationEtaState {
     case live(Double)
+    case timetable(Double)
     case muted(String)
     case loading
 }
@@ -652,6 +635,17 @@ struct StationRow: View {
                     .monospacedDigit()
                     .foregroundStyle(Theme.eta)
                     .contentTransition(.numericText(countsDown: true))
+            }
+        case .timetable(let waitSec):
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(waitSec <= 5 ? "即将到站" : Fmt.rowWait(waitSec))
+                    .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.textSecondary)
+                    .contentTransition(.numericText(countsDown: true))
+                Text("时刻表")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(Theme.textTertiary)
             }
         case .muted(let text):
             Text(text)

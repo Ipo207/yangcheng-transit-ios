@@ -191,6 +191,9 @@ final class LiveActivityManager {
         } else if let t = a.clockTimes.first {
             note = "末班 " + t
         }
+        if a.isTimetable && !note.isEmpty && !note.hasPrefix("时刻表") {
+            note = "时刻表 · " + note
+        }
         return DualDirState(
             label: a.label,
             status: a.status,

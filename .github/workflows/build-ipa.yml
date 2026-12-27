@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.13.3 · iOS 原生版（未签名 IPA）。本版更新：补齐全网联网实时数据——给 9 / 10 / 13 / 14 / 14 号线支线 / 21 / 22 号线及广佛线补上 57 个车站站号，10 / 14 / 14 支线 / 21 / 22 / 广佛线及 9 / 13 号线的新站现在都能显示联网到站时间和实时列车；12 号线西洲 / 新市墟、14 号线新市墟、广佛线石溪等接口暂无单站编号的站点继续用整条线路列车时刻表兜底；APM 线接口暂未接入时明确显示「暂未接入」。延续 v1.13.3 的 9 秒超时与流式发布、12 号线分段联网、轨道实时区间、小交路 / 快慢车标记、首页重设计与全局浅色 / 深色适配。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
-          if gh release view v1.13.3 >/dev/null 2>&1; then
-            gh release edit v1.13.3 --title "羊城出行 v1.13.3（iOS 原生 · 全网线路补齐联网实时 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.13.4 · iOS 原生版（未签名 IPA）。本版更新：① 提升联网实时速度：线路页不再为每个站点重复发 30 个单站请求，改为采样站返回一批就立刻拉列车时刻表、每列车时刻表返回一列就立刻发布，不再等所有采样站或整批请求；并发提高到 10–12 并开启 16 条同站连接，5 秒内相同站点请求直接复用（首页双方向不再重复请求）。② 实时还没获取到 / 连接失败 / 接口暂无数据时，站点等待时间先显示本地时刻表估算（明确标注「时刻表」，倒计时照常走），实时一到自动切换成联网实时；线路站点页、站点大图、首页最近地铁站与常用站同步支持。③ 延续 v1.13.3 全网线路实时映射与 v1.13.2 超时、轨道实时区间、小交路 / 快慢车标记。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
+          if gh release view v1.13.4 >/dev/null 2>&1; then
+            gh release edit v1.13.4 --title "羊城出行 v1.13.4（iOS 原生 · 实时提速 + 时刻表兜底 · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.13.3 --title "羊城出行 v1.13.3（iOS 原生 · 全网线路补齐联网实时 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.13.4 --title "羊城出行 v1.13.4（iOS 原生 · 实时提速 + 时刻表兜底 · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.13.3 "$IPA" --clobber
+          gh release upload v1.13.4 "$IPA" --clobber
 
   screenshots:
     runs-on: macos-15

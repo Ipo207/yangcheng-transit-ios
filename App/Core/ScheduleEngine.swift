@@ -109,6 +109,8 @@ struct ArrInfo {
     var clockTimes: [String] = []
     var firstText: String = ""
     var lastText: String = ""
+    /// 当前数据是否来自离线时刻表兜底（还没拿到实时数据或实时获取失败）
+    var isTimetable: Bool = false
 }
 
 struct LineHours {

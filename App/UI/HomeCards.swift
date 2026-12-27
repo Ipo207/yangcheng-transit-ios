@@ -177,6 +177,15 @@ struct NearestStationCard: View {
                 .foregroundStyle(Color.white.opacity(0.86))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
+            if info.isTimetable {
+                Text("时刻表")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.8))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule().fill(Color.white.opacity(0.16)))
+                    .fixedSize()
+            }
             Spacer(minLength: 6)
             if info.status == "run" {
                 if info.waitSec > 5 {
@@ -342,9 +351,9 @@ struct NextTrainCard: View {
                                     .font(.system(size: 17, weight: .semibold))
                                     .foregroundStyle(Theme.textPrimary)
                                 Spacer(minLength: 4)
-                                Text("下一班")
+                                Text(info.isTimetable ? "下一班 · 时刻表" : "下一班")
                                     .font(.system(size: 12))
-                                    .foregroundStyle(Theme.textTertiary)
+                                    .foregroundStyle(info.isTimetable ? Theme.amber : Theme.textTertiary)
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(Theme.textTertiary)
