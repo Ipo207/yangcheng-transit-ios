@@ -20,6 +20,7 @@ enum MetroRealtimeMap {
         "中大": "023",
         "中山八": "063",
         "中新": "305",
+        "二沙岛": "412",
         "云台花园": "362",
         "五凤": "371",
         "五山": "043",
@@ -41,6 +42,7 @@ enum MetroRealtimeMap {
         "加庄": "383",
         "动物园": "069",
         "北京路": "133",
+        "北山": "415",
         "北滘公园": "315",
         "区庄": "068",
         "华师": "044",
@@ -100,6 +102,8 @@ enum MetroRealtimeMap {
         "市广路": "328",
         "市桥": "040",
         "广州东站": "016",
+        "广州体育馆": "407",
+        "广州白云站": "405",
         "广州北站": "253",
         "广州南站": "096",
         "广州塔": "034",
@@ -127,6 +131,7 @@ enum MetroRealtimeMap {
         "梅花园": "110",
         "梓元岗": "365",
         "棠东": "296",
+        "棠涌": "406",
         "棣园": "370",
         "植物园": "147",
         "横沙": "127",
@@ -149,6 +154,7 @@ enum MetroRealtimeMap {
         "洛溪": "092",
         "流花": "366",
         "浔峰岗": "126",
+        "浔峰岗北": "404",
         "海傍": "053",
         "海涌路": "378",
         "海珠广场": "027",
@@ -204,7 +210,9 @@ enum MetroRealtimeMap {
         "西门口": "008",
         "谢村": "157",
         "赤岗": "020",
+        "赤岗塔": "413",
         "赤沙": "357",
+        "赤沙北": "386",
         "越秀公园": "029",
         "车陂": "098",
         "车陂南": "060",
@@ -290,6 +298,18 @@ enum MetroRealtimeMap {
         "机场北"
     ]
 
+    /// 12 号线 2026-12-27 尚分段运营（中段 12 月 30 日开通）：
+    /// 北段 浔峰岗—广州体育馆 在 metro-trace 的线路号是 99；东段 二沙岛—大学城南 的线路号是 12。
+    static let line12NorthStations: Set<String> = [
+        "浔峰岗", "浔峰岗北", "西洲", "聚龙", "广州白云站",
+        "棠涌", "新市墟", "白云文化广场", "广州体育馆"
+    ]
+
+    static let line12EastStations: Set<String> = [
+        "二沙岛", "赤岗塔", "赤岗", "赤沙北", "赤沙",
+        "北山", "官洲", "大学城北", "大学城南"
+    ]
+
     /// 某站某方向查询哪个广州地铁线路号；无映射返回空（该站/线路暂未接入实时数据）
     static func lineIds(routeId: String, station: String, dir: Int) -> [String] {
         guard stationNos[station] != nil else { return [] }
@@ -298,6 +318,11 @@ enum MetroRealtimeMap {
             return line3AirportStations.contains(station) ? ["30"] : ["03"]
         }
         if routeId == "3z" { return ["03"] }
+        if routeId == "12" {
+            if line12NorthStations.contains(station) { return ["99", "12"] }
+            // 中段开通后接口可能把线路号合并为 12，东段/中段优先 12，失败再兜底 99
+            return ["12", "99"]
+        }
         if let lid = routeLineIds[routeId] { return [lid] }
         return []
     }
@@ -310,6 +335,10 @@ enum MetroRealtimeMap {
             return line3AirportStations.contains(station) ? ["30"] : ["03"]
         }
         if routeId == "3z" { return ["03"] }
+        if routeId == "12" {
+            if line12NorthStations.contains(station) { return ["99", "12"] }
+            return ["12", "99"]
+        }
         if let lid = routeLineIds[routeId] { return [lid] }
         return []
     }

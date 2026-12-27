@@ -52,6 +52,9 @@ struct LineDetailView: View {
                         let live = realtime.lineLive(routeId: route.id, dir: dirIdx)
                         let loading = realtime.isLineLoading(routeId: route.id, dir: dirIdx)
                         let status = liveStatus(live: live, loading: loading, now: now)
+                        let markersByRow = trackMarkers(route: route, rows: rows, live: live, now: now)
+                        let hasShortTurn = live?.trains.contains(where: { $0.isShortTurn }) ?? false
+                        let hasLiveTrains = !(live?.trains.isEmpty ?? true)
 
                         VStack(alignment: .leading, spacing: 9) {
                             LiveTrainsCard(
@@ -60,7 +63,8 @@ struct LineDetailView: View {
                                 directionLabel: labels[dirIdx],
                                 live: live,
                                 loading: loading,
-                                now: now
+                                now: now,
+                                showExpress: express != nil
                             )
 
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -79,15 +83,25 @@ struct LineDetailView: View {
                             }
                             .padding(.horizontal, 4)
 
+                            if hasLiveTrains && (express != nil || hasShortTurn) {
+                                Text(trackLegend(showExpress: express != nil, hasShortTurn: hasShortTurn))
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(Theme.textTertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.horizontal, 4)
+                            }
+
                             LazyVStack(spacing: 0) {
                                 ForEach(rows) { row in
                                     StationRow(
                                         row: row,
                                         isLast: row.index == rows.count - 1,
                                         colorHex: route.color,
+                                        lineFgHex: route.fg,
                                         eta: etaState(routeId: route.id, row: row, now: now),
                                         showExpress: express != nil,
-                                        isExpressStop: express?.stops.contains(row.name) ?? false
+                                        isExpressStop: express?.stops.contains(row.name) ?? false,
+                                        markers: markersByRow[row.index] ?? []
                                     )
                                     .task(id: "\(route.id)#\(row.index)#\(dirIdx)") {
                                         guard row.open else { return }
@@ -183,25 +197,100 @@ struct LineDetailView: View {
 
     private func etaState(routeId: String, row: RouteRow, now: Date) -> StationEtaState {
         guard row.open else { return .muted("未开通") }
-        if MetroRealtimeMap.lineIds(routeId: routeId, station: row.name, dir: dirIdx).isEmpty {
+        let mapped = MetroRealtimeMap.stationNos[row.name] != nil
+            && !MetroRealtimeMap.lineIds(routeId: routeId, station: row.name, dir: dirIdx).isEmpty
+        let sLive = realtime.stationLive(routeId: routeId, index: row.index, dir: dirIdx)
+        let sLoading = realtime.isStationLoading(routeId: routeId, index: row.index, dir: dirIdx)
+        let lLive = realtime.lineLive(routeId: routeId, dir: dirIdx)
+        let lLoading = realtime.isLineLoading(routeId: routeId, dir: dirIdx)
+
+        func firstFuture(_ dates: [Date]) -> Date? {
+            dates.filter { $0 >= now.addingTimeInterval(-25) }.min()
+        }
+
+        // 1) 单站联网到站（有站号映射的站点最准确）
+        if mapped, let sLive = sLive, sLive.supported, sLive.error == nil {
+            if let first = firstFuture(sLive.arrivals) {
+                return .live(max(0, first.timeIntervalSince(now)))
+            }
+            if sLoading { return .loading }
+            if let lineDates = lLive?.arrivalsByStation[row.index], let first = firstFuture(lineDates) {
+                return .live(max(0, first.timeIntervalSince(now)))
+            }
+            if MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now) { return .muted("已收车") }
             return .muted("暂无实时")
         }
-        let live = realtime.stationLive(routeId: routeId, index: row.index, dir: dirIdx)
-        let loading = realtime.isStationLoading(routeId: routeId, index: row.index, dir: dirIdx)
-        guard let live = live else {
-            return loading ? .loading : .muted("暂无实时")
-        }
-        if !live.supported { return .muted("暂无实时") }
-        if live.error != nil { return .muted("连接失败") }
-        let future = live.arrivals.filter { $0 >= now.addingTimeInterval(-25) }.sorted()
-        if let first = future.first {
+
+        // 2) 缺少单站站号（如 12 号线西洲、新市墟）或单站请求未完成 / 失败：用整条线实时列车时刻兜底
+        if let lineDates = lLive?.arrivalsByStation[row.index], let first = firstFuture(lineDates) {
             return .live(max(0, first.timeIntervalSince(now)))
         }
-        if loading { return .loading }
-        if MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now) {
-            return .muted("已收车")
+        if sLoading || (lLoading && lLive == nil) { return .loading }
+        if mapped, let sLive = sLive {
+            if sLive.error != nil { return .muted("连接失败") }
+            if !sLive.supported { return .muted("暂无实时") }
         }
+        if mapped, lLive == nil, lLoading { return .loading }
+        if MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now) { return .muted("已收车") }
         return .muted("暂无实时")
+    }
+
+    private func trackLegend(showExpress: Bool, hasShortTurn: Bool) -> String {
+        var parts: [String] = ["左侧轨道上的标记为列车当前位置"]
+        if showExpress { parts.append("快 / 慢为快慢车") }
+        if hasShortTurn { parts.append("小交路为区间短线车") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 把当前方向实时列车映射到站表左侧轨道上：区间中按时间进度插值，停站时落在站点圆点上
+    private func trackMarkers(route: MetroRoute, rows: [RouteRow], live: LineLive?, now: Date) -> [Int: [TrackTrainMarker]] {
+        guard let live = live, live.supported, live.error == nil, !live.trains.isEmpty, !rows.isEmpty else { return [:] }
+        let h = StationRow.rowHeight
+        var idx: [String: Int] = [:]
+        for (i, r) in rows.enumerated() { idx[r.name] = i }
+
+        var pending: [Int: [PendingTrackMarker]] = [:]
+        for train in live.trains {
+            guard let a = idx[train.from] else { continue }
+            let y: CGFloat
+            if train.atStation {
+                y = (CGFloat(a) + 0.5) * h
+            } else {
+                guard let b = idx[train.to], b != a else { continue }
+                let p = CGFloat(train.position(at: now))
+                y = (CGFloat(a) + 0.5 + (CGFloat(b) - CGFloat(a)) * p) * h
+            }
+            let total = CGFloat(rows.count) * h
+            let clamped = max(0, min(total - 1, y))
+            let row = max(0, min(rows.count - 1, Int((clamped / h).rounded(.down))))
+            let local = clamped - CGFloat(row) * h
+            pending[row, default: []].append(PendingTrackMarker(id: train.id, train: train, localY: local))
+        }
+
+        var result: [Int: [TrackTrainMarker]] = [:]
+        for (row, items) in pending {
+            var list = items.sorted { $0.localY < $1.localY }
+            if list.count == 1 {
+                list[0].localY = max(11, min(h - 11, list[0].localY))
+            } else {
+                let gap: CGFloat = 19
+                for i in 1..<list.count {
+                    if list[i].localY - list[i - 1].localY < gap {
+                        list[i].localY = list[i - 1].localY + gap
+                    }
+                }
+                if let last = list.last?.localY, last > h - 11 {
+                    let shift = last - (h - 11)
+                    for i in list.indices { list[i].localY -= shift }
+                }
+                if let first = list.first?.localY, first < 11 {
+                    let shift = 11 - first
+                    for i in list.indices { list[i].localY += shift }
+                }
+            }
+            result[row] = list.map { TrackTrainMarker(id: $0.id, localY: $0.localY, train: $0.train) }
+        }
+        return result
     }
 }
 
@@ -296,6 +385,18 @@ struct LineHero: View {
     }
 }
 
+struct TrackTrainMarker: Identifiable {
+    let id: String
+    var localY: CGFloat
+    let train: LiveTrainSegment
+}
+
+private struct PendingTrackMarker {
+    let id: String
+    let train: LiveTrainSegment
+    var localY: CGFloat
+}
+
 // MARK: - 实时运行列车区间卡片
 
 struct LiveTrainsCard: View {
@@ -305,6 +406,7 @@ struct LiveTrainsCard: View {
     let live: LineLive?
     let loading: Bool
     let now: Date
+    var showExpress: Bool = false
 
     private var lineColor: Color { Color(hex: route.color) }
 
@@ -385,13 +487,24 @@ struct LiveTrainsCard: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.textPrimary.opacity(0.94))
                 .lineLimit(1)
-            if train.isExpress {
-                Text("快")
+            if train.isShortTurn {
+                Text("小交路 · 终到\(train.terminal)")
                     .font(.system(size: 9, weight: .heavy))
-                    .foregroundStyle(Color(hex: "#1c1300"))
-                    .padding(.horizontal, 3)
-                    .padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Color(hex: "#ffb020")))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1.5)
+                    .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color(hex: "#0a84ff")))
+            }
+            if showExpress {
+                Text(train.isExpress ? "快车" : "慢车")
+                    .font(.system(size: 9, weight: .heavy))
+                    .foregroundStyle(train.isExpress ? Color(hex: "#1c1300") : Theme.textSecondary)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(train.isExpress ? Color(hex: "#ffb020") : Theme.softFill)
+                    )
             }
         }
         .padding(.horizontal, 8)
@@ -413,12 +526,18 @@ enum StationEtaState {
 }
 
 struct StationRow: View {
+    static let rowHeight: CGFloat = 50
+    private static let railWidth: CGFloat = 44
+    private static let railCenterX: CGFloat = 20
+
     let row: RouteRow
     let isLast: Bool
     let colorHex: String
+    var lineFgHex: String = "#1c1c1e"
     let eta: StationEtaState
     var showExpress: Bool = false
     var isExpressStop: Bool = false
+    var markers: [TrackTrainMarker] = []
 
     private var expressTag: some View {
         Text("快")
@@ -473,35 +592,49 @@ struct StationRow: View {
             etaView
         }
         .padding(.horizontal, 12)
-        .frame(minHeight: 45)
+        .frame(height: Self.rowHeight)
     }
 
     private var rail: some View {
         let lineColor = row.open ? Color(hex: colorHex).opacity(0.55) : Theme.textTertiary.opacity(0.25)
-        return VStack(spacing: 0) {
-            Rectangle()
-                .fill(lineColor)
-                .frame(width: 2, height: 10)
-                .opacity(row.index == 0 ? 0 : 1)
+        let dotColor = row.open ? Color(hex: colorHex) : Theme.textTertiary.opacity(0.25)
+        let ringColor = row.open ? Theme.card : Theme.card.opacity(0.5)
+        let h = Self.rowHeight
+        let cx = Self.railCenterX
+        return ZStack(alignment: .topLeading) {
+            if row.index > 0 {
+                Rectangle()
+                    .fill(lineColor)
+                    .frame(width: 2, height: h / 2 - 4)
+                    .position(x: cx, y: h / 4 - 2)
+            }
+            if !isLast {
+                Rectangle()
+                    .fill(lineColor)
+                    .frame(width: 2, height: h / 2 - 4)
+                    .position(x: cx, y: h * 3 / 4 + 2)
+            }
             Circle()
-                .fill(row.open ? Color(hex: colorHex) : Theme.textTertiary.opacity(0.25))
+                .fill(dotColor)
                 .frame(width: 8, height: 8)
-                .overlay(Circle().stroke(row.open ? Theme.card : Theme.card.opacity(0.5), lineWidth: 1.3))
+                .overlay(Circle().stroke(ringColor, lineWidth: 1.3))
                 .overlay(
                     Circle()
                         .stroke(showExpress && isExpressStop && row.open ? Color(hex: "#ffb020") : Color.clear, lineWidth: 1.6)
                         .padding(-2)
                 )
-            if isLast {
-                Spacer(minLength: 0)
-            } else {
-                Rectangle()
-                    .fill(lineColor)
-                    .frame(width: 2)
-                    .frame(maxHeight: .infinity)
+                .position(x: cx, y: h / 2)
+            ForEach(markers) { marker in
+                TrackTrainMarkerView(
+                    train: marker.train,
+                    lineColor: Color(hex: colorHex),
+                    lineFg: Color(hex: lineFgHex),
+                    showExpress: showExpress
+                )
+                .position(x: cx, y: marker.localY)
             }
         }
-        .frame(width: 12)
+        .frame(width: Self.railWidth, height: h)
     }
 
     @ViewBuilder
@@ -528,6 +661,55 @@ struct StationRow: View {
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(Theme.textTertiary)
         }
+    }
+}
+
+// MARK: - 左侧轨道上的实时列车标记（所在区间 + 快慢车 / 小交路）
+
+struct TrackTrainMarkerView: View {
+    let train: LiveTrainSegment
+    let lineColor: Color
+    let lineFg: Color
+    let showExpress: Bool
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if showExpress {
+                Text(train.isExpress ? "快" : "慢")
+                    .font(.system(size: 8, weight: .heavy))
+                    .foregroundStyle(train.isExpress ? Color(hex: "#1c1300") : lineFg)
+                    .frame(height: 13)
+                    .padding(.horizontal, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(train.isExpress ? Color(hex: "#ffb020") : lineColor)
+                    )
+            } else {
+                Image(systemName: "tram.fill")
+                    .font(.system(size: 7.5, weight: .bold))
+                    .foregroundStyle(lineColor)
+                    .frame(width: train.isShortTurn ? 13 : 16, height: 13)
+            }
+            if train.isShortTurn {
+                Text("小交路")
+                    .font(.system(size: 7.5, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(height: 13)
+                    .padding(.horizontal, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(Color(hex: "#0a84ff"))
+                    )
+            }
+        }
+        .padding(2)
+        .background(Capsule(style: .continuous).fill(Theme.card.opacity(0.97)))
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(lineColor.opacity(0.55), lineWidth: 0.8)
+        )
+        .shadow(color: Color.black.opacity(0.12), radius: 1.5, y: 0.5)
+        .fixedSize()
     }
 }
 

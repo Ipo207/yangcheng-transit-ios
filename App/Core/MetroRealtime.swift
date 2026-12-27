@@ -49,10 +49,23 @@ struct LiveTrainSegment: Identifiable, Equatable, Sendable {
     let to: String
     let atStation: Bool
     let isExpress: Bool
+    /// 列车终到站（与线路端点不同即为小交路 / 区间短交路）
+    let terminal: String
+    let isShortTurn: Bool
+    /// 当前区间（或站台停靠）的起止时间，用于界面按秒平滑推算列车在轨道上的位置
+    let startAt: Date
+    let endAt: Date
     let progress: Double
 
     var text: String {
         atStation ? "停靠 \(from)" : "\(from) → \(to)"
+    }
+
+    func position(at now: Date) -> Double {
+        guard !atStation else { return 0 }
+        let span = endAt.timeIntervalSince(startAt)
+        guard span > 0 else { return progress }
+        return max(0, min(1, now.timeIntervalSince(startAt) / span))
     }
 }
 
@@ -357,6 +370,7 @@ enum MetroRealtimeService {
                 let list = try await fetchStationRaw(lineId: lid, stationNo: stationNo)
                 raws.append(contentsOf: list)
                 anyOK = true
+                break
             } catch {
                 lastErr = "网络连接失败"
             }
@@ -395,6 +409,7 @@ enum MetroRealtimeService {
                 let list = try await fetchStationRaw(lineId: lid, stationNo: stationNo)
                 raws.append(contentsOf: list)
                 anyOK = true
+                break
             } catch {
                 // 记录到 failed，稍后统一判断
             }
@@ -404,6 +419,15 @@ enum MetroRealtimeService {
         }
         let parsed = arrivalsForStation(raws: raws, routeId: routeId, station: name, dir: dir, now: now)
         return StationRawResult(index: index, name: name, supported: true, raws: raws, arrivals: parsed.dates, dwellUntil: parsed.dwellUntil, failed: false, fetchedAt: Date())
+    }
+
+    /// 判断是否为小交路（区间短线车）：终到站是本线站点、但不是本线端点。
+    /// 12 号线目前分北段（99）/东段（12）运营，北段终到广州体育馆、东段终到二沙岛属于分段正常交路，不算小交路。
+    private static func isShortTurn(routeId: String, terminal: String, route: MetroRoute) -> Bool {
+        guard route.ring != true, !terminal.isEmpty else { return false }
+        if terminal == route.from || terminal == route.to { return false }
+        if routeId == "12" && (terminal == "广州体育馆" || terminal == "二沙岛") { return false }
+        return route.stations.contains { $0.name == terminal }
     }
 
     private static func buildSegment(raw: GZTrain, routeId: String, now: Date) -> LiveTrainSegment? {
@@ -421,6 +445,8 @@ enum MetroRealtimeService {
         let trainId = train.id
         let trainNo = train.trainNo
         let express = train.isExpress
+        let terminal = train.terminal.isEmpty ? (stops.last?.name ?? "") : train.terminal
+        let shortTurn = isShortTurn(routeId: routeId, terminal: terminal, route: route)
 
         // 1) 运行在区间中
         if stops.count >= 2 {
@@ -433,7 +459,7 @@ enum MetroRealtimeService {
                     let dir = routeDirection(routeId: routeId, fromIdx: a, toIdx: b)
                     let span = max(1, arr.timeIntervalSince(dep))
                     let p = max(0, min(1, now.timeIntervalSince(dep) / span))
-                    return LiveTrainSegment(id: trainId, trainNo: trainNo, direction: dir, from: cur.name, to: nxt.name, atStation: false, isExpress: express, progress: p)
+                    return LiveTrainSegment(id: trainId, trainNo: trainNo, direction: dir, from: cur.name, to: nxt.name, atStation: false, isExpress: express, terminal: terminal, isShortTurn: shortTurn, startAt: dep, endAt: arr, progress: p)
                 }
             }
         }
@@ -461,7 +487,7 @@ enum MetroRealtimeService {
                 }
             }
             if let dir = dir {
-                return LiveTrainSegment(id: trainId, trainNo: trainNo, direction: dir, from: st.name, to: st.name, atStation: true, isExpress: express, progress: 0)
+                return LiveTrainSegment(id: trainId, trainNo: trainNo, direction: dir, from: st.name, to: st.name, atStation: true, isExpress: express, terminal: terminal, isShortTurn: shortTurn, startAt: arr, endAt: dep, progress: 0)
             }
             return nil
         }
@@ -487,8 +513,9 @@ enum MetroRealtimeService {
                 let list = try await fetchStationRaw(lineId: lid, stationNo: stationNo)
                 out.append(contentsOf: list)
                 anyOK = true
+                break
             } catch {
-                // 单条线路编号失败时保留其他线路编号的结果
+                // 单条线路编号失败时尝试备用线路号（如 12 号线北段 99 / 东段 12）
             }
         }
         return anyOK ? out : nil
@@ -619,10 +646,36 @@ enum MetroRealtimeService {
             guard seen.insert(seg.id).inserted else { continue }
             segments.append(seg)
         }
+
+        // 用已获取的列车完整时刻表，汇总本方向各站的实时到站时刻。
+        // 这样即使个别车站（如 12 号线西洲、新市墟）缺少单站编号，也能显示联网等待时间；中段开通后新站同样兜底。
         var order: [String: Int] = [:]
+        var arrivalsByStation: [Int: [Date]] = [:]
         if let route = TransitData.shared.routeById[snapshot.routeId] {
             for (i, s) in route.stations.enumerated() { order[s.name] = i }
+            for (_, det) in details {
+                guard let train = normalize(det), train.stops.count >= 2,
+                      let firstStop = train.stops.first, let lastStop = train.stops.last,
+                      let a = order[firstStop.name], let b = order[lastStop.name], a != b else { continue }
+                let trainDir = routeDirection(routeId: snapshot.routeId, fromIdx: a, toIdx: b)
+                guard trainDir == snapshot.dir else { continue }
+                for stop in train.stops {
+                    guard let idx = order[stop.name] else { continue }
+                    guard let arr = stop.arr ?? stop.dep else { continue }
+                    let dep = stop.dep ?? arr
+                    if dep < now.addingTimeInterval(-15) { continue }
+                    let shown = arr <= now && dep >= now ? now : arr
+                    if shown < now.addingTimeInterval(-25) { continue }
+                    arrivalsByStation[idx, default: []].append(shown)
+                }
+            }
+            var trimmed: [Int: [Date]] = [:]
+            for (idx, dates) in arrivalsByStation {
+                trimmed[idx] = Array(dates.sorted().prefix(6))
+            }
+            arrivalsByStation = trimmed
         }
+
         segments.sort { lhs, rhs in
             let a = order[lhs.from] ?? 0
             let b = order[rhs.from] ?? 0
@@ -635,7 +688,7 @@ enum MetroRealtimeService {
             dir: snapshot.dir,
             fetchedAt: now,
             supported: true,
-            arrivalsByStation: [:],
+            arrivalsByStation: arrivalsByStation,
             trains: segments,
             failedStations: snapshot.failedStations,
             totalStations: snapshot.openCount,

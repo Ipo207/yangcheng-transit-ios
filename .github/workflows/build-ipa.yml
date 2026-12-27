@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.12.1 · iOS 原生版（未签名 IPA）。本版修复：① 修复线路详情「实时列车」联网后看不到列车的问题：不再逐站请求整条线，改为均匀采样站查询 + 列车时刻缓存 + 并发分批刷新，双向都能快速显示当前运行区间；② 线路页各站等待时间改为按可见站点联网刷新，不再等整条线全部站点加载；③ 延续 v1.12.0：首页重设计、浅色 / 深色自动适配、官方 1:1 下沉式吊牌徽标、联网实时到站与列车区间。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
-          if gh release view v1.12.1 >/dev/null 2>&1; then
-            gh release edit v1.12.1 --title "羊城出行 v1.12.1（iOS 原生 · 修复实时列车加载 · 首页重设计 · 全局浅色 / 深色自动适配 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.13.0 · iOS 原生版（未签名 IPA）。本版更新：① 修复 12 号线没有联网实时数据：按北段（接口线路号 99：浔峰岗—广州体育馆）与东段（线路号 12：二沙岛—大学城南）分别查询，补齐 8 个新站站号，西洲 / 新市墟等缺少单站编号的站点改用整条线路实时列车时刻表兜底，双向实时列车和到站时间都能显示；② 线路详情左侧轨道直接显示列车当前所在区间，按秒平滑推进、停站落在对应站点圆点；③ 实时列车与小交路标记：3 号线大石 / 体育西路、6 号线黄陂等区间短线车标「小交路 · 终到 X」；14 / 18 / 21 号线逐列标出「快车 / 慢车」，轨道标记同步显示「快 / 慢」；④ 延续首页重设计、全局浅色 / 深色自动适配、官方 1:1 下沉式吊牌徽标。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
+          if gh release view v1.13.0 >/dev/null 2>&1; then
+            gh release edit v1.13.0 --title "羊城出行 v1.13.0（iOS 原生 · 12 号线实时修复 · 轨道实时列车区间 · 小交路 / 快慢车标记 · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.12.1 --title "羊城出行 v1.12.1（iOS 原生 · 修复实时列车加载 · 首页重设计 · 全局浅色 / 深色自动适配 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.13.0 --title "羊城出行 v1.13.0（iOS 原生 · 12 号线实时修复 · 轨道实时列车区间 · 小交路 / 快慢车标记 · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.12.1 "$IPA" --clobber
+          gh release upload v1.13.0 "$IPA" --clobber
 
   screenshots:
     runs-on: macos-15
