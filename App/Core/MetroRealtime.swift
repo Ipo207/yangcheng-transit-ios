@@ -81,6 +81,20 @@ struct LineLive: Sendable {
     let error: String?
 }
 
+struct LineTrainSnapshot: Sendable {
+    let routeId: String
+    let dir: Int
+    let fetchedAt: Date
+    let supported: Bool
+    let openCount: Int
+    let mappedCount: Int
+    let failedStations: Int
+    let allFailed: Bool
+    let raws: [String: GZTrain]
+    let details: [String: GZTrain]
+    let pendingIDs: [String]
+}
+
 // MARK: - 时间解析（接口返回广州本地时间，无时区后缀）
 
 enum MetroTime {
@@ -129,13 +143,56 @@ enum MetroTime {
 
 // MARK: - 接口与解析
 
+private actor StationFetchGate {
+    private let limit = 4
+    private var active = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        if active < limit {
+            active += 1
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        if waiters.isEmpty {
+            active = max(0, active - 1)
+        } else {
+            let next = waiters.removeFirst()
+            next.resume()
+        }
+    }
+}
+
+private actor TrainDetailCache {
+    private var entries: [String: (train: GZTrain, at: Date)] = [:]
+    private let ttl: TimeInterval = 1800
+
+    func get(_ id: String) -> GZTrain? {
+        guard let e = entries[id], Date().timeIntervalSince(e.at) < ttl else { return nil }
+        return e.train
+    }
+
+    func put(_ id: String, _ train: GZTrain) {
+        entries[id] = (train, Date())
+        if entries.count > 600 {
+            let now = Date()
+            entries = entries.filter { now.timeIntervalSince($0.value.at) < ttl }
+        }
+    }
+}
+
 enum MetroRealtimeService {
     private static let base = "https://nmtr.site/api/metro-trace/gzmtr"
+    private static let detailCache = TrainDetailCache()
+    private static let stationGate = StationFetchGate()
 
     private static let session: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 10
-        cfg.timeoutIntervalForResource = 16
+        cfg.timeoutIntervalForRequest = 15
+        cfg.timeoutIntervalForResource = 22
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.httpAdditionalHeaders = ["Accept": "application/json"]
         return URLSession(configuration: cfg)
@@ -287,6 +344,11 @@ enum MetroRealtimeService {
             return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: false, arrivals: [], dwellUntil: nil, error: nil)
         }
 
+        await stationGate.acquire()
+        if Task.isCancelled {
+            await stationGate.release()
+            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], dwellUntil: nil, error: "已取消")
+        }
         var raws: [GZTrain] = []
         var anyOK = false
         var lastErr: String?
@@ -298,6 +360,10 @@ enum MetroRealtimeService {
             } catch {
                 lastErr = "网络连接失败"
             }
+        }
+        await stationGate.release()
+        if Task.isCancelled {
+            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], dwellUntil: nil, error: "已取消")
         }
         if !anyOK {
             return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], dwellUntil: nil, error: lastErr ?? "网络连接失败")
@@ -402,92 +468,178 @@ enum MetroRealtimeService {
         return nil
     }
 
-    static func fetchLineLive(routeId: String, dir: Int, now: Date = Date()) async -> LineLive {
+    private static func rawDirection(raw: GZTrain, routeId: String, station: String) -> Int? {
+        guard let route = TransitData.shared.routeById[routeId],
+              let curIdx = route.stations.firstIndex(where: { $0.name == station }),
+              let term = raw.terminal,
+              let tIdx = route.stations.firstIndex(where: { $0.name == term }),
+              tIdx != curIdx else { return nil }
+        return routeDirection(routeId: routeId, fromIdx: curIdx, toIdx: tIdx)
+    }
+
+    private static func fetchRawList(routeId: String, station: String, dir: Int) async -> [GZTrain]? {
+        let lineIds = MetroRealtimeMap.lineIds(routeId: routeId, station: station, dir: dir)
+        guard !lineIds.isEmpty, let stationNo = MetroRealtimeMap.stationNos[station] else { return nil }
+        var out: [GZTrain] = []
+        var anyOK = false
+        for lid in lineIds {
+            do {
+                let list = try await fetchStationRaw(lineId: lid, stationNo: stationNo)
+                out.append(contentsOf: list)
+                anyOK = true
+            } catch {
+                // 单条线路编号失败时保留其他线路编号的结果
+            }
+        }
+        return anyOK ? out : nil
+    }
+
+    /// 均匀抽取线路中段 4–6 个站作为实时列车采样站，避免整条线 30 个站全部请求导致几十秒才加载出来
+    private static func sampleTrainRows(_ mapped: [RouteRow]) -> [RouteRow] {
+        let n = mapped.count
+        if n <= 8 { return mapped }
+        let count = n >= 14 ? 4 : 3
+        var out: [RouteRow] = []
+        var seen = Set<Int>()
+        for j in 1...count {
+            let pos = Int((Double(j) * Double(n - 1) / Double(count + 1)).rounded())
+            let idx = max(1, min(n - 2, pos))
+            if seen.insert(idx).inserted { out.append(mapped[idx]) }
+        }
+        if out.isEmpty { out = [mapped[n / 2]] }
+        return out
+    }
+
+    /// 第一步：快速采样站查询，筛出当前线路方向的候选列车，并优先命中已缓存的列车时刻表
+    static func fetchLineBase(routeId: String, dir: Int, now: Date = Date()) async -> LineTrainSnapshot {
         guard let route = TransitData.shared.routeById[routeId] else {
-            return LineLive(routeId: routeId, dir: dir, fetchedAt: Date(), supported: false, arrivalsByStation: [:], trains: [], failedStations: 0, totalStations: 0, error: nil)
+            return LineTrainSnapshot(routeId: routeId, dir: dir, fetchedAt: Date(), supported: false, openCount: 0, mappedCount: 0, failedStations: 0, allFailed: false, raws: [:], details: [:], pendingIDs: [])
         }
         let rows = TransitData.shared.routeRows(routeId)
         let openRows = rows.filter { $0.open }
         let mapped = openRows.filter { !MetroRealtimeMap.lineIds(routeId: routeId, station: $0.name, dir: dir).isEmpty }
         guard !mapped.isEmpty else {
-            return LineLive(routeId: routeId, dir: dir, fetchedAt: Date(), supported: false, arrivalsByStation: [:], trains: [], failedStations: 0, totalStations: openRows.count, error: nil)
+            return LineTrainSnapshot(routeId: routeId, dir: dir, fetchedAt: Date(), supported: false, openCount: openRows.count, mappedCount: 0, failedStations: 0, allFailed: false, raws: [:], details: [:], pendingIDs: [])
         }
 
-        var arrivalsByStation: [Int: [Date]] = [:]
-        var rawByID: [String: GZTrain] = [:]
-        var failedCount = 0
-        var supportedCount = 0
-        let chunkSize = 6
-        var start = 0
-        while start < mapped.count {
-            let end = min(start + chunkSize, mapped.count)
-            let chunk = Array(mapped[start..<end])
-            let results = await withTaskGroup(of: StationRawResult.self, returning: [StationRawResult].self) { group in
-                for row in chunk {
-                    group.addTask {
-                        await fetchStationRawResult(routeId: routeId, index: row.index, name: row.name, dir: dir, now: now)
-                    }
-                }
-                var out: [StationRawResult] = []
-                for await r in group { out.append(r) }
-                return out
-            }
-            for r in results {
-                if r.supported { supportedCount += 1 }
-                if r.failed { failedCount += 1; continue }
-                if !r.arrivals.isEmpty { arrivalsByStation[r.index] = r.arrivals }
-                for raw in r.raws {
-                    let key = raw.id ?? raw.trainNo ?? "\(raw.terminal ?? "")-\(raw.arr ?? "")-\(raw.dep ?? "")"
-                    // 优先保留自带完整时刻表的版本
-                    if let old = rawByID[key], (old.schedule?.count ?? 0) >= (raw.schedule?.count ?? 0) { continue }
-                    rawByID[key] = raw
+        let picks = sampleTrainRows(mapped)
+        let results = await withTaskGroup(of: (String, [GZTrain]?).self, returning: [(String, [GZTrain]?)].self) { group in
+            for row in picks {
+                let station = row.name
+                group.addTask {
+                    (station, await MetroRealtimeService.fetchRawList(routeId: routeId, station: station, dir: dir))
                 }
             }
-            start = end
+            var out: [(String, [GZTrain]?)] = []
+            for await r in group { out.append(r) }
+            return out
         }
 
-        // 少数没有 schedule 的列车按 id 补详情（最多 12 列，防止突发请求过多）
-        let missing = rawByID.values.filter { ($0.schedule ?? []).isEmpty && $0.id != nil }.prefix(12)
-        for raw in missing {
-            guard let id = raw.id else { continue }
-            if let det = try? await fetchTrainDetail(trainId: id) {
-                var merged = det
-                if merged.id == nil {
-                    merged = GZTrain(id: id, trainNo: det.trainNo, category: det.category, terminal: det.terminal, direction: det.direction, nextStop: det.nextStop, arr: det.arr, dep: det.dep, schedule: det.schedule)
+        let routeNames = Set(route.stations.map { $0.name })
+        var raws: [String: GZTrain] = [:]
+        var minArr: [String: Date] = [:]
+        var failed = 0
+        for (station, listOpt) in results {
+            guard let list = listOpt else { failed += 1; continue }
+            for raw in list {
+                guard let term = raw.terminal, !term.isEmpty else { continue }
+                // 3 号线支线 / 机场线等不属于本页面交路的列车直接跳过
+                if !routeNames.contains(term) { continue }
+                if let d = rawDirection(raw: raw, routeId: routeId, station: station), d != dir { continue }
+                let key = raw.id ?? raw.trainNo ?? "\(term)-\(raw.arr ?? "")-\(raw.dep ?? "")"
+                if raws[key] == nil {
+                    raws[key] = raw
+                    if let a = MetroTime.parse(raw.arr) ?? MetroTime.parse(raw.dep) { minArr[key] = a }
                 }
-                rawByID[id] = merged
             }
         }
 
-        var segments: [LiveTrainSegment] = []
-        var seen: Set<String> = []
-        for raw in rawByID.values {
-            guard let seg = buildSegment(raw: raw, routeId: routeId, now: now) else { continue }
-            guard seg.direction == dir else { continue }
-            guard !seen.contains(seg.id) else { continue }
-            seen.insert(seg.id)
-            segments.append(seg)
+        var details: [String: GZTrain] = [:]
+        var pending: [String] = []
+        for key in raws.keys {
+            if let det = await detailCache.get(key) {
+                details[key] = det
+            } else {
+                pending.append(key)
+            }
         }
-        var order: [String: Int] = [:]
-        for (i, s) in route.stations.enumerated() { order[s.name] = i }
-        segments.sort { lhs, rhs in
-            let a = order[lhs.from] ?? 0
-            let b = order[rhs.from] ?? 0
-            if a == b { return lhs.trainNo < rhs.trainNo }
-            return dir == 0 ? a < b : a > b
-        }
+        // 优先补离当前最近的列车，首批返回后界面即可先显示最近列车
+        pending.sort { (minArr[$0] ?? .distantFuture) < (minArr[$1] ?? .distantFuture) }
 
-        let allFailed = supportedCount > 0 && failedCount >= supportedCount
-        return LineLive(
+        let allFailed = !picks.isEmpty && failed >= picks.count
+        return LineTrainSnapshot(
             routeId: routeId,
             dir: dir,
             fetchedAt: Date(),
             supported: true,
-            arrivalsByStation: arrivalsByStation,
+            openCount: openRows.count,
+            mappedCount: mapped.count,
+            failedStations: failed,
+            allFailed: allFailed,
+            raws: raws,
+            details: details,
+            pendingIDs: pending
+        )
+    }
+
+    /// 第二步：并发补列车时刻表（缓存命中后每 20 秒刷新几乎不再发请求）
+    static func fetchTrainDetails(ids: [String]) async -> [String: GZTrain] {
+        guard !ids.isEmpty else { return [:] }
+        let results = await withTaskGroup(of: (String, GZTrain?).self, returning: [(String, GZTrain?)].self) { group in
+            for id in ids {
+                group.addTask {
+                    let det: GZTrain? = try? await MetroRealtimeService.fetchTrainDetail(trainId: id)
+                    return (id, det)
+                }
+            }
+            var out: [(String, GZTrain?)] = []
+            for await r in group { out.append(r) }
+            return out
+        }
+        var out: [String: GZTrain] = [:]
+        for (id, det) in results {
+            if let det = det {
+                out[id] = det
+                await detailCache.put(id, det)
+            }
+        }
+        return out
+    }
+
+    static func makeLineLive(snapshot: LineTrainSnapshot, details: [String: GZTrain], now: Date = Date(), errorOverride: String? = nil) -> LineLive {
+        guard snapshot.supported else {
+            return LineLive(routeId: snapshot.routeId, dir: snapshot.dir, fetchedAt: snapshot.fetchedAt, supported: false, arrivalsByStation: [:], trains: [], failedStations: snapshot.failedStations, totalStations: snapshot.openCount, error: nil)
+        }
+        var segments: [LiveTrainSegment] = []
+        var seen: Set<String> = []
+        for (key, _) in snapshot.raws {
+            guard let det = details[key] else { continue }
+            guard let seg = buildSegment(raw: det, routeId: snapshot.routeId, now: now) else { continue }
+            guard seg.direction == snapshot.dir else { continue }
+            guard seen.insert(seg.id).inserted else { continue }
+            segments.append(seg)
+        }
+        var order: [String: Int] = [:]
+        if let route = TransitData.shared.routeById[snapshot.routeId] {
+            for (i, s) in route.stations.enumerated() { order[s.name] = i }
+        }
+        segments.sort { lhs, rhs in
+            let a = order[lhs.from] ?? 0
+            let b = order[rhs.from] ?? 0
+            if a == b { return lhs.trainNo < rhs.trainNo }
+            return snapshot.dir == 0 ? a < b : a > b
+        }
+        let err = errorOverride ?? (snapshot.allFailed ? "网络连接失败" : nil)
+        return LineLive(
+            routeId: snapshot.routeId,
+            dir: snapshot.dir,
+            fetchedAt: now,
+            supported: true,
+            arrivalsByStation: [:],
             trains: segments,
-            failedStations: failedCount,
-            totalStations: openRows.count,
-            error: allFailed ? "网络连接失败" : nil
+            failedStations: snapshot.failedStations,
+            totalStations: snapshot.openCount,
+            error: err
         )
     }
 }
@@ -534,17 +686,40 @@ final class MetroRealtimeStore: ObservableObject {
         if stationLoading.contains(key) { return }
         stationLoading.insert(key)
         let live = await MetroRealtimeService.fetchStationLive(routeId: routeId, index: index, dir: dir)
-        stationLives[key] = live
         stationLoading.remove(key)
+        if Task.isCancelled { return }
+        stationLives[key] = live
     }
 
     func refreshLine(routeId: String, dir: Int) async {
         let key = Self.lineKey(routeId, dir)
         if lineLoading.contains(key) { return }
         lineLoading.insert(key)
-        let live = await MetroRealtimeService.fetchLineLive(routeId: routeId, dir: dir)
-        lineLives[key] = live
-        lineLoading.remove(key)
+        defer { lineLoading.remove(key) }
+
+        let snapshot = await MetroRealtimeService.fetchLineBase(routeId: routeId, dir: dir)
+        if Task.isCancelled { return }
+        var details = snapshot.details
+        var detailFailures = 0
+        lineLives[key] = MetroRealtimeService.makeLineLive(snapshot: snapshot, details: details, now: Date())
+
+        let pending = snapshot.pendingIDs
+        var start = 0
+        while start < pending.count {
+            if Task.isCancelled { return }
+            let end = min(start + 12, pending.count)
+            let batch = Array(pending[start..<end])
+            let fetched = await MetroRealtimeService.fetchTrainDetails(ids: batch)
+            if Task.isCancelled { return }
+            detailFailures += batch.count - fetched.count
+            for (id, det) in fetched { details[id] = det }
+            var err: String? = snapshot.allFailed ? "网络连接失败" : nil
+            if !pending.isEmpty && details.isEmpty && detailFailures >= pending.count {
+                err = "实时列车连接失败"
+            }
+            lineLives[key] = MetroRealtimeService.makeLineLive(snapshot: snapshot, details: details, now: Date(), errorOverride: err)
+            start = end
+        }
     }
 }
 

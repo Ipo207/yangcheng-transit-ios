@@ -79,16 +79,24 @@ struct LineDetailView: View {
                             }
                             .padding(.horizontal, 4)
 
-                            VStack(spacing: 0) {
+                            LazyVStack(spacing: 0) {
                                 ForEach(rows) { row in
                                     StationRow(
                                         row: row,
                                         isLast: row.index == rows.count - 1,
                                         colorHex: route.color,
-                                        eta: etaState(routeId: route.id, row: row, live: live, loading: loading, now: now),
+                                        eta: etaState(routeId: route.id, row: row, now: now),
                                         showExpress: express != nil,
                                         isExpressStop: express?.stops.contains(row.name) ?? false
                                     )
+                                    .task(id: "\(route.id)#\(row.index)#\(dirIdx)") {
+                                        guard row.open else { return }
+                                        while !Task.isCancelled {
+                                            await realtime.refreshStation(routeId: route.id, index: row.index, dir: dirIdx)
+                                            if Task.isCancelled { break }
+                                            try? await Task.sleep(nanoseconds: 20_000_000_000)
+                                        }
+                                    }
                                     .contentShape(Rectangle())
                                     .onTapGesture {
                                         if !row.open {
@@ -164,6 +172,7 @@ struct LineDetailView: View {
         if let live = live {
             if !live.supported { return (Theme.textTertiary, "该线路暂未接入实时") }
             if live.error != nil { return (Theme.amber, "实时连接失败") }
+            if loading && live.trains.isEmpty { return (Theme.textTertiary, "联网获取中…") }
             if MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now) {
                 return (Theme.textTertiary, "已收车 · \(MetroTime.hms(live.fetchedAt))")
             }
@@ -172,22 +181,23 @@ struct LineDetailView: View {
         return (Theme.textTertiary, loading ? "联网获取中…" : "等待联网数据")
     }
 
-    private func etaState(routeId: String, row: RouteRow, live: LineLive?, loading: Bool, now: Date) -> StationEtaState {
+    private func etaState(routeId: String, row: RouteRow, now: Date) -> StationEtaState {
         guard row.open else { return .muted("未开通") }
         if MetroRealtimeMap.lineIds(routeId: routeId, station: row.name, dir: dirIdx).isEmpty {
             return .muted("暂无实时")
         }
+        let live = realtime.stationLive(routeId: routeId, index: row.index, dir: dirIdx)
+        let loading = realtime.isStationLoading(routeId: routeId, index: row.index, dir: dirIdx)
         guard let live = live else {
             return loading ? .loading : .muted("暂无实时")
         }
         if !live.supported { return .muted("暂无实时") }
-        if let dates = live.arrivalsByStation[row.index] {
-            let future = dates.filter { $0 >= now.addingTimeInterval(-25) }.sorted()
-            if let first = future.first {
-                return .live(max(0, first.timeIntervalSince(now)))
-            }
-        }
         if live.error != nil { return .muted("连接失败") }
+        let future = live.arrivals.filter { $0 >= now.addingTimeInterval(-25) }.sorted()
+        if let first = future.first {
+            return .live(max(0, first.timeIntervalSince(now)))
+        }
+        if loading { return .loading }
         if MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now) {
             return .muted("已收车")
         }
@@ -315,7 +325,7 @@ struct LiveTrainsCard: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                if let live = live, live.supported, live.error == nil {
+                if let live = live, live.supported, live.error == nil, !(loading && live.trains.isEmpty) {
                     Text("更新 \(MetroTime.hms(live.fetchedAt))")
                         .font(.system(size: 10.5, weight: .medium))
                         .monospacedDigit()
@@ -327,7 +337,11 @@ struct LiveTrainsCard: View {
                 if live.error != nil {
                     placeholder("实时列车连接失败，请检查网络")
                 } else if live.trains.isEmpty {
-                    placeholder(MetroRealtimeArr.isOutsideServiceHours(routeId: route.id, now: now) ? "当前已收车，暂无运行中列车" : "当前暂无运行中列车")
+                    if loading {
+                        placeholder("正在联网获取列车位置…")
+                    } else {
+                        placeholder(MetroRealtimeArr.isOutsideServiceHours(routeId: route.id, now: now) ? "当前已收车，暂无运行中列车" : "当前暂无运行中列车")
+                    }
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
