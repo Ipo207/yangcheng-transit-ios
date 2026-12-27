@@ -7,8 +7,14 @@
 ## 下载 IPA
 
 - Releases：<https://github.com/Ipo207/yangcheng-transit-ios/releases/latest>
-- 产物：`YangchengTransit-1.13.0-unsigned.ipa`（**未签名**）
+- 产物：`YangchengTransit-1.13.1-unsigned.ipa`（**未签名**）
 - 安装（自签）：Windows / Mac 用 **Sideloadly / AltStore / 爱思助手** 等，用你自己的 Apple ID 签名安装（免费账号 7 天需重签，付费开发者 1 年）；越狱 / TrollStore 设备可直接安装。
+
+## v1.13.1 更新
+
+- **修复「实时列车」长时间转圈 / 看不到列车**：单次网络请求超时从 15 秒缩短到 5 秒内，第一屏先并发请求最近的 6 列车时刻表，返回一批就立即发布一批；不再因为某一列车请求卡住导致整条线一直停留在「正在联网获取列车位置…」。各站等待时间同样更快完成，12 号线西洲 / 新市墟 / 广州体育馆等站点在实时列车返回后即可由线路时刻表兜底显示。
+- 延续 v1.13.0：12 号线联网实时修复、轨道实时区间、小交路 / 快慢车标记。
+- 版本 v1.13.1（build 19）。
 
 ## v1.13.0 更新
 
