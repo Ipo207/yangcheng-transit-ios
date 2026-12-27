@@ -284,20 +284,52 @@ enum MetroRealtimeService {
 
     // MARK: 解析工具
 
-    private static func normalize(_ raw: GZTrain) -> RealtimeTrain? {
-        let stops: [TimedStop] = (raw.schedule ?? []).compactMap { s in
+    /// 环线（11 号线）接口返回的 terminal 形如「外环·员村」「内环·赤沙」，「·」后面是下一站而不是终点站。
+    /// 外环 = 站序正向（0），内环 = 站序反向（1），与 App 的 dir 0/1 一致。
+    private static func ringDirection(raw: GZTrain) -> Int? {
+        if let t = raw.terminal {
+            if t.hasPrefix("外环") { return 0 }
+            if t.hasPrefix("内环") { return 1 }
+        }
+        if let d = raw.direction, d == 0 || d == 1 { return d }
+        return nil
+    }
+
+    private static func normalize(_ raw: GZTrain, route: MetroRoute? = nil) -> RealtimeTrain? {
+        let isRing = route?.ring == true
+        let routeNames = Set(route?.stations.map { $0.name } ?? [])
+        var stops: [TimedStop] = []
+        var ringClosure: TimedStop?
+        for s in raw.schedule ?? [] {
             let arr = MetroTime.parse(s.arrTime)
             let dep = MetroTime.parse(s.depTime)
-            guard arr != nil || dep != nil else { return nil }
-            return TimedStop(name: s.stationName, arr: arr ?? dep, dep: dep ?? arr)
+            guard arr != nil || dep != nil else { continue }
+            if isRing && (s.stationName == "外环" || s.stationName == "内环") {
+                ringClosure = TimedStop(name: s.stationName, arr: arr ?? dep, dep: dep ?? arr)
+                continue
+            }
+            if isRing && !routeNames.isEmpty && !routeNames.contains(s.stationName) { continue }
+            stops.append(TimedStop(name: s.stationName, arr: arr ?? dep, dep: dep ?? arr))
         }
         guard !stops.isEmpty else { return nil }
+        // 环线时刻表末尾的「外环 / 内环」伪站代表回到起点站；补成起点站后，闭环最后一段也能正常算出区间
+        if isRing, let closure = ringClosure, let first = stops.first {
+            stops.append(TimedStop(name: first.name, arr: closure.arr, dep: closure.dep))
+        }
         let id = raw.id ?? raw.trainNo ?? "\(raw.terminal ?? "")-\(raw.arr ?? "")"
+        var terminal = raw.terminal ?? stops.last?.name ?? ""
+        if isRing {
+            if let d = ringDirection(raw: raw) {
+                terminal = d == 0 ? "外环" : "内环"
+            } else {
+                terminal = ""
+            }
+        }
         return RealtimeTrain(
             id: id,
             trainNo: raw.trainNo ?? raw.id ?? "",
             category: raw.category ?? "NORMAL",
-            terminal: raw.terminal ?? stops.last?.name ?? "",
+            terminal: terminal,
             stops: stops
         )
     }
@@ -346,8 +378,9 @@ enum MetroRealtimeService {
     private static func arrivalsForStation(raws: [GZTrain], routeId: String, station: String, dir: Int, now: Date) -> (dates: [Date], dwellUntil: Date?) {
         var dates: [Date] = []
         var dwellUntil: Date?
+        let route = TransitData.shared.routeById[routeId]
         for raw in raws {
-            let parsedTrain = normalize(raw)
+            let parsedTrain = normalize(raw, route: route)
             let stop = raw.schedule?.first(where: { $0.stationName == station })
             let arr = MetroTime.parse(stop?.arrTime) ?? MetroTime.parse(stop?.depTime) ?? MetroTime.parse(raw.arr) ?? MetroTime.parse(raw.dep)
             let dep = MetroTime.parse(stop?.depTime) ?? MetroTime.parse(raw.dep) ?? arr
@@ -358,16 +391,8 @@ enum MetroRealtimeService {
             let travelDir: Int?
             if let train = parsedTrain {
                 travelDir = directionAtStation(train: train, routeId: routeId, station: station)
-            } else if let route = TransitData.shared.routeById[routeId] {
-                let names = route.stations.map { $0.name }
-                if let curIdx = names.firstIndex(of: station),
-                   let term = raw.terminal, let tIdx = names.firstIndex(of: term), tIdx != curIdx {
-                    travelDir = routeDirection(routeId: routeId, fromIdx: curIdx, toIdx: tIdx)
-                } else {
-                    travelDir = nil
-                }
             } else {
-                travelDir = nil
+                travelDir = rawDirection(raw: raw, routeId: routeId, station: station)
             }
             guard travelDir == dir else { continue }
             dates.append(arr <= now && leave >= now ? now : arr)
@@ -468,7 +493,7 @@ enum MetroRealtimeService {
 
     private static func buildSegment(raw: GZTrain, routeId: String, now: Date) -> LiveTrainSegment? {
         guard let route = TransitData.shared.routeById[routeId],
-              let train = normalize(raw),
+              let train = normalize(raw, route: route),
               train.stops.count >= 2 else { return nil }
         let stops = train.stops
         let names = route.stations.map { $0.name }
@@ -531,12 +556,38 @@ enum MetroRealtimeService {
     }
 
     static func rawDirection(raw: GZTrain, routeId: String, station: String) -> Int? {
-        guard let route = TransitData.shared.routeById[routeId],
-              let curIdx = route.stations.firstIndex(where: { $0.name == station }),
+        guard let route = TransitData.shared.routeById[routeId] else { return nil }
+        if route.ring == true {
+            return ringDirection(raw: raw)
+        }
+        guard let curIdx = route.stations.firstIndex(where: { $0.name == station }),
               let term = raw.terminal,
               let tIdx = route.stations.firstIndex(where: { $0.name == term }),
               tIdx != curIdx else { return nil }
         return routeDirection(routeId: routeId, fromIdx: curIdx, toIdx: tIdx)
+    }
+
+    /// 判断整列列车的运行方向：普通线路看首末站；环线（11 号线）看接口方向标记，缺省时看相邻两站站序
+    private static func trainDirection(raw: GZTrain, train: RealtimeTrain, routeId: String) -> Int? {
+        guard let route = TransitData.shared.routeById[routeId] else { return nil }
+        if route.ring == true {
+            if let d = ringDirection(raw: raw) { return d }
+            var idxMap: [String: Int] = [:]
+            for (i, s) in route.stations.enumerated() { idxMap[s.name] = i }
+            if train.stops.count >= 2 {
+                for i in 0..<(train.stops.count - 1) {
+                    if let a = idxMap[train.stops[i].name], let b = idxMap[train.stops[i + 1].name], a != b {
+                        return routeDirection(routeId: routeId, fromIdx: a, toIdx: b)
+                    }
+                }
+            }
+            return nil
+        }
+        guard let firstStop = train.stops.first, let lastStop = train.stops.last,
+              let a = route.stations.firstIndex(where: { $0.name == firstStop.name }),
+              let b = route.stations.firstIndex(where: { $0.name == lastStop.name }),
+              a != b else { return nil }
+        return routeDirection(routeId: routeId, fromIdx: a, toIdx: b)
     }
 
     static func fetchRawList(routeId: String, station: String, dir: Int) async -> [GZTrain]? {
@@ -563,9 +614,15 @@ enum MetroRealtimeService {
 
     /// 从某采样站返回的列车里筛出属于本线路、本方向且尚未收录的车次
     static func candidates(from list: [GZTrain], station: String, routeId: String, dir: Int, routeNames: Set<String>) -> [GZTrain] {
+        let isRing = TransitData.shared.routeById[routeId]?.ring == true
         var out: [GZTrain] = []
         for raw in list {
-            guard let term = raw.terminal, !term.isEmpty, routeNames.contains(term) else { continue }
+            if isRing {
+                // 环线 terminal 带「外环· / 内环·」前缀，不能按普通线路的终点站名过滤
+                guard ringDirection(raw: raw) != nil else { continue }
+            } else {
+                guard let term = raw.terminal, !term.isEmpty, routeNames.contains(term) else { continue }
+            }
             if let d = rawDirection(raw: raw, routeId: routeId, station: station), d != dir { continue }
             out.append(raw)
         }
@@ -647,11 +704,9 @@ enum MetroRealtimeService {
         if let route = TransitData.shared.routeById[snapshot.routeId] {
             for (i, s) in route.stations.enumerated() { order[s.name] = i }
             for (_, det) in details {
-                guard let train = normalize(det), train.stops.count >= 2,
-                      let firstStop = train.stops.first, let lastStop = train.stops.last,
-                      let a = order[firstStop.name], let b = order[lastStop.name], a != b else { continue }
-                let trainDir = routeDirection(routeId: snapshot.routeId, fromIdx: a, toIdx: b)
-                guard trainDir == snapshot.dir else { continue }
+                guard let train = normalize(det, route: route), train.stops.count >= 2,
+                      let trainDir = trainDirection(raw: det, train: train, routeId: snapshot.routeId),
+                      trainDir == snapshot.dir else { continue }
                 for stop in train.stops {
                     guard let idx = order[stop.name] else { continue }
                     guard let arr = stop.arr ?? stop.dep else { continue }

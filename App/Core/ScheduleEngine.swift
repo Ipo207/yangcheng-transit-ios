@@ -185,7 +185,7 @@ enum ScheduleEngine {
     static func dirInfo(_ routeId: String, _ idx: Int, now: Date = Date()) -> DirMeta? {
         guard let r = data.routeById[routeId], idx >= 0, idx < r.stations.count else { return nil }
         if r.ring == true {
-            return DirMeta(ring: true, labels: ["内环", "外环"], open: true)
+            return DirMeta(ring: true, labels: ["外环", "内环"], open: true)
         }
         if !data.isOpen(r.stations[idx], now: now) {
             return DirMeta(ring: false, labels: ["未开通", "未开通"], open: false)

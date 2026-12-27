@@ -151,7 +151,7 @@ enum TrainSimulator {
         for dir in 0..<2 {
             let label: String
             if r.ring == true {
-                label = dir == 0 ? "内环" : "外环"
+                label = dir == 0 ? "外环" : "内环"
             } else {
                 let name = meta?.labels[dir] ?? ""
                 label = name.isEmpty ? (dir == 0 ? "往 " + r.to : "往 " + r.from) : name

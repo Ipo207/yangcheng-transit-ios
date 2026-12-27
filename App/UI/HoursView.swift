@@ -23,7 +23,7 @@ struct HoursItem: Identifiable {
             return "中段已开通，全线 \(from) ⇄ \(to) 贯通运营"
         }
         if route.ring == true {
-            return "环线运行，内环 / 外环首末班见上表"
+            return "环线运行，外环 / 内环首末班见上表"
         }
         return ""
     }
@@ -105,8 +105,8 @@ struct HourCard: View {
                     .foregroundStyle(Theme.textTertiary)
             }
 
-            hourLine(label: r.ring == true ? "内环" : "往 \(item.to)", value: "\(h.d0First) – \(h.d0Last)")
-            hourLine(label: r.ring == true ? "外环" : "往 \(item.from)", value: "\(h.d1First) – \(h.d1Last)")
+            hourLine(label: r.ring == true ? "外环" : "往 \(item.to)", value: "\(h.d0First) – \(h.d0Last)")
+            hourLine(label: r.ring == true ? "内环" : "往 \(item.from)", value: "\(h.d1First) – \(h.d1Last)")
 
             let note = item.note
             if !note.isEmpty {

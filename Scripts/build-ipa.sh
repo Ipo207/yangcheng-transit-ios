@@ -11,7 +11,7 @@ if ls -d /Applications/Xcode*.app >/dev/null 2>&1; then
 fi
 
 APP_NAME="YangchengTransit"
-VERSION="1.13.4"
+VERSION="1.13.5"
 OUT_DIR="dist"
 IPA_PATH="${OUT_DIR}/${APP_NAME}-${VERSION}-unsigned.ipa"
 

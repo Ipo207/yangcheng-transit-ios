@@ -33,7 +33,7 @@ struct LineDetailView: View {
         let reserved = rows.count - openCount
         let openInfo = d.lineOpenInfo(route.id)
         let express = d.expressInfo(route.id)
-        let labels: [String] = route.ring == true ? ["内环", "外环"] : ["往 \(term.to)", "往 \(term.from)"]
+        let labels: [String] = route.ring == true ? ["外环", "内环"] : ["往 \(term.to)", "往 \(term.from)"]
         var note = route.note ?? ""
         if reserved == 0 && route.id == "13" { note = "二期西段已开通 · 全线 \(term.from) ⇄ \(term.to)" }
         if reserved == 0 && route.id == "12" { note = "中段已开通 · 全线 \(term.from) ⇄ \(term.to)" }
