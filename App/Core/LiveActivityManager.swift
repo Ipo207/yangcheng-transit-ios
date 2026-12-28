@@ -40,6 +40,7 @@ final class LiveActivityManager: ObservableObject {
 
     private var activity: Activity<ArrivalActivityAttributes>?
     private var refreshTask: Task<Void, Never>?
+    private var stationAutoEndTask: Task<Void, Never>?
     private var dualContext: DualContext?
     private var trackCtx: TrackContext?
     private var stopObserver: NSObjectProtocol?
@@ -119,6 +120,8 @@ final class LiveActivityManager: ObservableObject {
         dualContext = nil
         trackCtx = nil
         trackedInfo = nil
+        cancelStationAutoEnd()
+        ArrivalNotifier.shared.cancelArrival()
 
         let attrs = ArrivalActivityAttributes(
             lineId: route.id,
@@ -276,6 +279,8 @@ final class LiveActivityManager: ObservableObject {
                 emptyStreak: 0
             )
             trackedInfo = TrackedTrainInfo(routeId: route.id, trainId: train.id, trainNo: train.trainNo, state: initial)
+            cancelStationAutoEnd()
+            ArrivalNotifier.shared.cancelArrival()
             Task {
                 for o in old where o.id != a.id {
                     await o.end(nil, dismissalPolicy: .immediate)
@@ -348,6 +353,19 @@ final class LiveActivityManager: ObservableObject {
                 emptyStreak: 0
             )
             trackedInfo = TrackedTrainInfo(routeId: route.id, trainId: train.id, trainNo: train.trainNo, state: initial)
+            cancelStationAutoEnd()
+            ArrivalNotifier.shared.cancelArrival()
+            if arrived {
+                scheduleStationAutoEnd(routeId: route.id, trainId: train.id, trainNo: train.trainNo)
+            } else {
+                ArrivalNotifier.shared.scheduleStationArrival(
+                    routeId: route.id,
+                    lineName: route.name,
+                    station: station,
+                    arrival: train.arrival,
+                    now: now
+                )
+            }
             Task {
                 for o in old where o.id != a.id {
                     await o.end(nil, dismissalPolicy: .immediate)
@@ -371,6 +389,8 @@ final class LiveActivityManager: ObservableObject {
         trackCtx = nil
         trackedInfo = nil
         activity = nil
+        cancelStationAutoEnd()
+        ArrivalNotifier.shared.cancelArrival()
         let all = Activity<ArrivalActivityAttributes>.activities
         Task {
             for a in all {
@@ -388,6 +408,8 @@ final class LiveActivityManager: ObservableObject {
             trackCtx = nil
             trackedInfo = nil
             activity = nil
+            cancelStationAutoEnd()
+            ArrivalNotifier.shared.cancelArrival()
             return
         }
         if trackedInfo == nil, trackCtx == nil {
@@ -420,7 +442,44 @@ final class LiveActivityManager: ObservableObject {
             lastState: state,
             emptyStreak: 0
         )
+        cancelStationAutoEnd()
+        if state.isStationMode {
+            if state.status == "arrived" {
+                scheduleStationAutoEnd(routeId: a.attributes.lineId, trainId: state.trainId, trainNo: state.trainNo)
+            } else {
+                let lineName = TransitData.shared.routeById[a.attributes.lineId]?.name ?? a.attributes.lineName
+                ArrivalNotifier.shared.scheduleStationArrival(
+                    routeId: a.attributes.lineId,
+                    lineName: lineName,
+                    station: state.stationTargetName,
+                    arrival: state.segmentEnd
+                )
+            }
+        } else {
+            ArrivalNotifier.shared.cancelArrival()
+        }
         startTrackRefreshLoop()
+    }
+
+    /// 到站约 60 秒后自动结束到站追踪（仍可手动提前停止）
+    private func scheduleStationAutoEnd(routeId: String, trainId: String, trainNo: String) {
+        guard stationAutoEndTask == nil else { return }
+        stationAutoEndTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            guard !Task.isCancelled, let self = self else { return }
+            guard let info = self.trackedInfo,
+                  info.routeId == routeId,
+                  info.trainId == trainId,
+                  info.trainNo == trainNo,
+                  info.state.isStationMode,
+                  info.state.status == "arrived" else { return }
+            self.stopTracking()
+        }
+    }
+
+    private func cancelStationAutoEnd() {
+        stationAutoEndTask?.cancel()
+        stationAutoEndTask = nil
     }
 
     /// 追踪刷新：每 12 秒拉一次线路实时数据并更新活动内容
@@ -595,6 +654,18 @@ final class LiveActivityManager: ObservableObject {
         nextState = last
         trackCtx = updated
         trackedInfo = TrackedTrainInfo(routeId: latest.routeId, trainId: latest.trainId, trainNo: latest.trainNo, state: nextState)
+        if nextState.status == "arrived" {
+            scheduleStationAutoEnd(routeId: latest.routeId, trainId: latest.trainId, trainNo: latest.trainNo)
+        } else {
+            let lineName = TransitData.shared.routeById[latest.routeId]?.name ?? "地铁"
+            ArrivalNotifier.shared.scheduleStationArrival(
+                routeId: latest.routeId,
+                lineName: lineName,
+                station: station,
+                arrival: nextState.segmentEnd,
+                now: now
+            )
+        }
         await active.update(Self.trackingContent(nextState, staleAfter: 45))
     }
 
@@ -606,6 +677,8 @@ final class LiveActivityManager: ObservableObject {
         trackCtx = nil
         trackedInfo = nil
         activity = nil
+        cancelStationAutoEnd()
+        ArrivalNotifier.shared.cancelArrival()
     }
 
     func end() {
@@ -614,6 +687,8 @@ final class LiveActivityManager: ObservableObject {
         dualContext = nil
         trackCtx = nil
         trackedInfo = nil
+        cancelStationAutoEnd()
+        ArrivalNotifier.shared.cancelArrival()
         let all = Activity<ArrivalActivityAttributes>.activities
         Task {
             for a in all {

@@ -1,7 +1,8 @@
 import WidgetKit
 import SwiftUI
+import AppIntents
 
-// MARK: - 主屏小组件：常用站点下一班倒计时（WidgetKit，使用系统 Text(timerInterval:) 自动跳动）
+// MARK: - 主屏小组件：可自选站点与方向，显示下一班到站倒计时（系统 Text(timerInterval:) 自动跳动）
 
 struct NextTrainEntry: TimelineEntry {
     let date: Date
@@ -17,23 +18,20 @@ struct NextTrainEntry: TimelineEntry {
     let subText: String
 }
 
-struct NextTrainProvider: TimelineProvider {
-    private let routeId = "5"
-    private let station = "淘金"
-
+struct NextTrainProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> NextTrainEntry {
         sample(now: Date())
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (NextTrainEntry) -> Void) {
-        completion(entry(for: Date()))
+    func snapshot(for configuration: SelectWidgetStopIntent, in context: Context) async -> NextTrainEntry {
+        entry(for: Date(), configuration: configuration)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<NextTrainEntry>) -> Void) {
+    func timeline(for configuration: SelectWidgetStopIntent, in context: Context) async -> Timeline<NextTrainEntry> {
         let now = Date()
-        let e = entry(for: now)
+        let e = entry(for: now, configuration: configuration)
         let next = Calendar.current.date(byAdding: .minute, value: 1, to: now) ?? now.addingTimeInterval(60)
-        completion(Timeline(entries: [e], policy: .after(next)))
+        return Timeline(entries: [e], policy: .after(next))
     }
 
     private func sample(now: Date) -> NextTrainEntry {
@@ -44,7 +42,13 @@ struct NextTrainProvider: TimelineProvider {
         )
     }
 
-    private func entry(for now: Date) -> NextTrainEntry {
+    private func entry(for now: Date, configuration: SelectWidgetStopIntent) -> NextTrainEntry {
+        // 未配置时保持旧版默认：5 号线淘金 · 往黄埔新港
+        let selection = configuration.stop
+        let routeId = selection?.routeId ?? "5"
+        let station = selection?.station ?? "淘金"
+        let dir = selection?.dir ?? 0
+
         let d = TransitData.shared
         let r = d.routeById[routeId]
         let rows = d.routeRows(routeId, now: now)
@@ -56,11 +60,18 @@ struct NextTrainProvider: TimelineProvider {
             )
         }
         let dm = ScheduleEngine.dirInfo(routeId, idx, now: now)
-        let info = ScheduleEngine.arrInfo(routeId, idx, 0, now)
+        let labels = dm?.labels ?? []
+        let dirLabel: String
+        if dir >= 0, dir < labels.count {
+            dirLabel = labels[dir]
+        } else {
+            dirLabel = dir == 0 ? "方向一" : "方向二"
+        }
+        let info = ScheduleEngine.arrInfo(routeId, idx, dir, now)
         return NextTrainEntry(
             date: now,
             station: station,
-            direction: dm?.labels.first ?? "",
+            direction: dirLabel,
             badge: r?.badge ?? "5",
             colorHex: r?.color ?? "#e2231a",
             fgHex: r?.fg ?? "#ffffff",
@@ -148,11 +159,11 @@ struct NextTrainWidgetView: View {
 
 struct NextTrainWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "NextTrainWidget", provider: NextTrainProvider()) { entry in
+        AppIntentConfiguration(kind: "NextTrainWidget", intent: SelectWidgetStopIntent.self, provider: NextTrainProvider()) { entry in
             NextTrainWidgetView(entry: entry)
         }
         .configurationDisplayName("下一班到站")
-        .description("主屏查看常用站点（5 号线淘金）下一班列车倒计时。")
+        .description("选择任意地铁站与方向，主屏查看下一班列车倒计时。")
         .supportedFamilies([.systemSmall])
     }
 }

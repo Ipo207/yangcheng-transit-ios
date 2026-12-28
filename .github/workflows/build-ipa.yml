@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.15.0 · iOS 原生版（未签名 IPA）。本版更新：① 站点详情页新增「近五班列车」：展示该站该方向即将到达的五班车（到达时刻、剩余分钟、终到 / 快车 / 小交路标签），点「追踪」即可把这班车放到灵动岛 / 锁屏，显示到这班车到达本站的逐秒倒计时，到站后显示「已到站」，每 12 秒联网刷新，断线保留目标时刻继续倒计时并提示重试。② 追踪灵动岛改版：紧凑态左侧显示列车即将到达（或停靠）车站的广州地铁药丸编号（线路徽标 + 站号），右侧只显示剩余到达倒计时，不再显示车号；展开态与锁屏同步改为药丸 + 站名 + 倒计时。③ 线路页「追踪」与站点「近五班列车」追踪共用同一套灵动岛布局，互不覆盖，停止按钮与后台恢复逻辑保留。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
-          if gh release view v1.15.0 >/dev/null 2>&1; then
-            gh release edit v1.15.0 --title "羊城出行 v1.15.0（iOS 原生 · 近五班列车到站追踪 + 灵动岛药丸站号与倒计时 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.16.0 · iOS 原生版（未签名 IPA）。本版更新：① 主屏「下一班到站」小组件支持自选线路、站点与方向（长按小组件 → 编辑小组件即可切换，默认仍为 5 号线淘金），到站倒计时自动刷新。② 追踪到站的列车时新增本地到站通知：到站前约 3 分钟与到站时各提醒一次，首次追踪会请求通知权限；App 在前台也会弹出横幅并响铃。③ 到站约 60 秒后自动结束追踪并收起灵动岛 / 锁屏活动，也可以随时手动停止。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
+          if gh release view v1.16.0 >/dev/null 2>&1; then
+            gh release edit v1.16.0 --title "羊城出行 v1.16.0（iOS 原生 · 可配置下一班小组件 + 到站通知 + 自动收尾 · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.15.0 --title "羊城出行 v1.15.0（iOS 原生 · 近五班列车到站追踪 + 灵动岛药丸站号与倒计时 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.16.0 --title "羊城出行 v1.16.0（iOS 原生 · 可配置下一班小组件 + 到站通知 + 自动收尾 · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.15.0 "$IPA" --clobber
+          gh release upload v1.16.0 "$IPA" --clobber
 
   screenshots:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[shots]')
