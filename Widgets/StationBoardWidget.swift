@@ -1,0 +1,171 @@
+import WidgetKit
+import SwiftUI
+import AppIntents
+
+// MARK: - 主屏小组件：可自选地铁站，同时显示两个方向的下一班到站
+
+struct StationBoardEntry: TimelineEntry {
+    let date: Date
+    let station: String
+    let routeName: String
+    let badge: String
+    let colorHex: String
+    let fgHex: String
+    let dirLabels: [String]
+    let infos: [ArrInfo]
+}
+
+struct StationBoardProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> StationBoardEntry {
+        entry(for: Date(), configuration: SelectWidgetStationIntent(station: nil))
+    }
+
+    func snapshot(for configuration: SelectWidgetStationIntent, in context: Context) async -> StationBoardEntry {
+        entry(for: Date(), configuration: configuration)
+    }
+
+    func timeline(for configuration: SelectWidgetStationIntent, in context: Context) async -> Timeline<StationBoardEntry> {
+        let now = Date()
+        let e = entry(for: now, configuration: configuration)
+        let next = Calendar.current.date(byAdding: .minute, value: 1, to: now) ?? now.addingTimeInterval(60)
+        return Timeline(entries: [e], policy: .after(next))
+    }
+
+    private func entry(for now: Date, configuration: SelectWidgetStationIntent) -> StationBoardEntry {
+        // 未配置时默认 5 号线淘金站
+        let selection = configuration.station
+        let routeId = selection?.routeId ?? "5"
+        let station = selection?.station ?? "淘金"
+
+        let d = TransitData.shared
+        let r = d.routeById[routeId]
+        let rows = d.routeRows(routeId, now: now)
+        guard let idx = rows.firstIndex(where: { $0.name == station && $0.open }) else {
+            var i0 = ArrInfo()
+            i0.status = "closed"
+            i0.subText = "暂无数据"
+            var i1 = ArrInfo()
+            i1.status = "closed"
+            i1.subText = "暂无数据"
+            return StationBoardEntry(
+                date: now, station: station, routeName: r?.name ?? "地铁",
+                badge: r?.badge ?? "5", colorHex: r?.color ?? "#e2231a", fgHex: r?.fg ?? "#ffffff",
+                dirLabels: ["方向一", "方向二"], infos: [i0, i1]
+            )
+        }
+        let labels = ScheduleEngine.dirInfo(routeId, idx, now: now)?.labels ?? ["方向一", "方向二"]
+        let i0 = ScheduleEngine.arrInfo(routeId, idx, 0, now)
+        let i1 = ScheduleEngine.arrInfo(routeId, idx, 1, now)
+        return StationBoardEntry(
+            date: now,
+            station: station,
+            routeName: r?.name ?? "地铁",
+            badge: r?.badge ?? "5",
+            colorHex: r?.color ?? "#e2231a",
+            fgHex: r?.fg ?? "#ffffff",
+            dirLabels: labels,
+            infos: [i0, i1]
+        )
+    }
+}
+
+struct StationBoardWidgetView: View {
+    let entry: StationBoardEntry
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                LineBadgeView(text: entry.badge, colorHex: entry.colorHex, fgHex: entry.fgHex, size: 22)
+                Text(entry.station)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(entry.routeName)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text("双方向到站")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+            }
+
+            HStack(alignment: .top, spacing: 10) {
+                column(index: 0)
+                column(index: 1)
+            }
+        }
+        .padding(2)
+        .containerBackground(for: .widget) {
+            ZStack {
+                (scheme == .dark ? Color(hex: "#0b0b0d") : Color(hex: "#ffffff"))
+                LinearGradient(
+                    colors: [Color(hex: entry.colorHex).opacity(scheme == .dark ? 0.42 : 0.16), Color.clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+        }
+    }
+
+    private func column(index: Int) -> some View {
+        let label = index < entry.dirLabels.count ? entry.dirLabels[index] : "方向\(index + 1)"
+        let info = index < entry.infos.count ? entry.infos[index] : ArrInfo()
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            if info.status == "run" && info.waitSec > 5 {
+                Text(timerInterval: entry.date...max(entry.date.addingTimeInterval(max(1, info.waitSec)), entry.date.addingTimeInterval(1)), countsDown: true, showsHours: false)
+                    .font(.system(size: 26, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+            } else if info.status == "run" {
+                Text("即将到站")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.orange)
+            } else if info.status == "before" {
+                Text(Fmt.longApp(info.waitSec))
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.primary)
+            } else {
+                Text("已收车")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+
+            if !info.clockTimes.isEmpty {
+                Text(info.clockTimes.prefix(2).joined(separator: " · "))
+                    .font(.system(size: 11))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } else if !info.subText.isEmpty {
+                Text(info.subText)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(scheme == .dark ? 0.08 : 0.04))
+        )
+    }
+}
+
+struct StationBoardWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "StationBoardWidget", intent: SelectWidgetStationIntent.self, provider: StationBoardProvider()) { entry in
+            StationBoardWidgetView(entry: entry)
+        }
+        .configurationDisplayName("双方向到站")
+        .description("选择一个地铁站，同时查看两个方向的下一班到站。")
+        .supportedFamilies([.systemMedium])
+    }
+}

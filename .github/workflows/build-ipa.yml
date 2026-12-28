@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.16.0 · iOS 原生版（未签名 IPA）。本版更新：① 主屏「下一班到站」小组件支持自选线路、站点与方向（长按小组件 → 编辑小组件即可切换，默认仍为 5 号线淘金），到站倒计时自动刷新。② 追踪到站的列车时新增本地到站通知：到站前约 3 分钟与到站时各提醒一次，首次追踪会请求通知权限；App 在前台也会弹出横幅并响铃。③ 到站约 60 秒后自动结束追踪并收起灵动岛 / 锁屏活动，也可以随时手动停止。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
-          if gh release view v1.16.0 >/dev/null 2>&1; then
-            gh release edit v1.16.0 --title "羊城出行 v1.16.0（iOS 原生 · 可配置下一班小组件 + 到站通知 + 自动收尾 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.17.0 · iOS 原生版（未签名 IPA）。本版更新：① 「下一班到站」小组件新增中号尺寸，左侧显示线路徽标、站名与方向，右侧显示大号倒计时与后续班次时刻。② 新增「双方向到站」中号小组件：任选一个地铁站，同时查看上行/下行两个方向的下一班到站倒计时与后两班时间。③ 新增「首末班车」小组件（小号/中号）：任选站点与方向，查看首班车、末班车时间、当前运营状态与行车间隔。④ 所有小组件均支持长按编辑选择站点/方向，默认 5 号线淘金，倒计时随时间线自动刷新。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
+          if gh release view v1.17.0 >/dev/null 2>&1; then
+            gh release edit v1.17.0 --title "羊城出行 v1.17.0（iOS 原生 · 新增双方向到站与首末班车小组件 + 下一班到站中号 · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.16.0 --title "羊城出行 v1.16.0（iOS 原生 · 可配置下一班小组件 + 到站通知 + 自动收尾 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.17.0 --title "羊城出行 v1.17.0（iOS 原生 · 新增双方向到站与首末班车小组件 + 下一班到站中号 · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.16.0 "$IPA" --clobber
+          gh release upload v1.17.0 "$IPA" --clobber
 
   screenshots:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[shots]')

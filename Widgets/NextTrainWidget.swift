@@ -87,8 +87,30 @@ struct NextTrainProvider: AppIntentTimelineProvider {
 struct NextTrainWidgetView: View {
     let entry: NextTrainEntry
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.widgetFamily) private var family
 
     var body: some View {
+        Group {
+            if family == .systemMedium {
+                mediumBody
+            } else {
+                smallBody
+            }
+        }
+        .padding(2)
+        .containerBackground(for: .widget) {
+            ZStack {
+                (scheme == .dark ? Color(hex: "#0b0b0d") : Color(hex: "#ffffff"))
+                LinearGradient(
+                    colors: [Color(hex: entry.colorHex).opacity(scheme == .dark ? 0.42 : 0.16), Color.clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+        }
+    }
+
+    private var smallBody: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 LineBadgeView(text: entry.badge, colorHex: entry.colorHex, fgHex: entry.fgHex, size: 20)
@@ -108,34 +130,10 @@ struct NextTrainWidgetView: View {
 
             Spacer(minLength: 0)
 
-            if entry.status == "run" && entry.waitSec > 5 {
-                Text(timerInterval: entry.date...max(entry.targetDate, entry.date.addingTimeInterval(1)), countsDown: true, showsHours: false)
-                    .font(.system(size: 34, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-            } else if entry.status == "run" {
-                Text("即将到站")
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(.orange)
-            } else if entry.status == "before" {
-                Text(Fmt.longApp(entry.waitSec))
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(.primary)
-            } else {
-                Text("今日已收车")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.secondary)
-            }
+            countdown(bigSize: 34, smallSize: 28, beforeSize: 26, closedSize: 22)
 
             if !entry.clockTimes.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(Array(entry.clockTimes.prefix(3).enumerated()), id: \.offset) { i, t in
-                        Text(t)
-                            .font(.system(size: 11, weight: i == 0 ? .semibold : .regular))
-                            .monospacedDigit()
-                            .foregroundStyle(i == 0 ? (scheme == .dark ? Color(hex: "#30D158") : Color(hex: "#1B9A48")) : Color.secondary)
-                    }
-                }
+                clockRow(size: 11)
             } else if !entry.subText.isEmpty {
                 Text(entry.subText)
                     .font(.system(size: 11))
@@ -143,15 +141,71 @@ struct NextTrainWidgetView: View {
                     .lineLimit(1)
             }
         }
-        .padding(2)
-        .containerBackground(for: .widget) {
-            ZStack {
-                (scheme == .dark ? Color(hex: "#0b0b0d") : Color(hex: "#ffffff"))
-                LinearGradient(
-                    colors: [Color(hex: entry.colorHex).opacity(scheme == .dark ? 0.42 : 0.16), Color.clear],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+    }
+
+    private var mediumBody: some View {
+        HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    LineBadgeView(text: entry.badge, colorHex: entry.colorHex, fgHex: entry.fgHex, size: 24)
+                    Text(entry.station)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+                Text(entry.direction)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text("下一班 · 羊城出行")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 6) {
+                countdown(bigSize: 42, smallSize: 32, beforeSize: 30, closedSize: 24)
+                if !entry.clockTimes.isEmpty {
+                    clockRow(size: 13)
+                } else if !entry.subText.isEmpty {
+                    Text(entry.subText)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func countdown(bigSize: CGFloat, smallSize: CGFloat, beforeSize: CGFloat, closedSize: CGFloat) -> some View {
+        if entry.status == "run" && entry.waitSec > 5 {
+            Text(timerInterval: entry.date...max(entry.targetDate, entry.date.addingTimeInterval(1)), countsDown: true, showsHours: false)
+                .font(.system(size: bigSize, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+        } else if entry.status == "run" {
+            Text("即将到站")
+                .font(.system(size: smallSize, weight: .semibold))
+                .foregroundStyle(.orange)
+        } else if entry.status == "before" {
+            Text(Fmt.longApp(entry.waitSec))
+                .font(.system(size: beforeSize, weight: .semibold))
+                .foregroundStyle(.primary)
+        } else {
+            Text("今日已收车")
+                .font(.system(size: closedSize, weight: .semibold))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func clockRow(size: CGFloat) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Array(entry.clockTimes.prefix(3).enumerated()), id: \.offset) { i, t in
+                Text(t)
+                    .font(.system(size: size, weight: i == 0 ? .semibold : .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(i == 0 ? (scheme == .dark ? Color(hex: "#30D158") : Color(hex: "#1B9A48")) : Color.secondary)
             }
         }
     }
@@ -164,6 +218,6 @@ struct NextTrainWidget: Widget {
         }
         .configurationDisplayName("下一班到站")
         .description("选择任意地铁站与方向，主屏查看下一班列车倒计时。")
-        .supportedFamilies([.systemSmall])
+        .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

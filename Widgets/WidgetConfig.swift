@@ -78,3 +78,74 @@ struct SelectWidgetStopIntent: WidgetConfigurationIntent {
         self.stop = stop
     }
 }
+
+/// 主屏小组件可选的「地铁站」实体（不含方向，用于双方向到站等小组件）
+struct WidgetStationEntity: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = TypeDisplayRepresentation(name: "地铁站")
+    static var defaultQuery = WidgetStationQuery()
+
+    let id: String
+    let routeId: String
+    let station: String
+    let title: String
+    let searchKey: String
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(title)")
+    }
+}
+
+struct WidgetStationQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [WidgetStationEntity] {
+        let set = Set(identifiers)
+        return Self.all.filter { set.contains($0.id) }
+    }
+
+    func entities(matching string: String) async throws -> [WidgetStationEntity] {
+        let q = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return Self.all }
+        return Self.all.filter { $0.searchKey.localizedCaseInsensitiveContains(q) }
+    }
+
+    func suggestedEntities() async throws -> [WidgetStationEntity] {
+        Self.all
+    }
+
+    private static let all: [WidgetStationEntity] = {
+        let d = TransitData.shared
+        let now = Date()
+        var out: [WidgetStationEntity] = []
+        for r in d.metro.routes {
+            let rows = d.routeRows(r.id, now: now)
+            for (idx, row) in rows.enumerated() where row.open {
+                let title = "\(r.name) · \(row.name)"
+                let searchKey = "\(r.name) \(r.badge)号线 \(row.name)"
+                out.append(
+                    WidgetStationEntity(
+                        id: "\(r.id)|\(idx)",
+                        routeId: r.id,
+                        station: row.name,
+                        title: title,
+                        searchKey: searchKey
+                    )
+                )
+            }
+        }
+        return out
+    }()
+}
+
+/// 长按主屏小组件 → 编辑小组件时选择要显示的地铁站（双方向）
+struct SelectWidgetStationIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "选择地铁站"
+    static var description = IntentDescription("选择主屏小组件要显示的地铁站。")
+
+    @Parameter(title: "地铁站", description: "例如：5号线 · 淘金")
+    var station: WidgetStationEntity?
+
+    init() {}
+
+    init(station: WidgetStationEntity?) {
+        self.station = station
+    }
+}
