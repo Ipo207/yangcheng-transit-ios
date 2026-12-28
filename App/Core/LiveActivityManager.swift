@@ -523,7 +523,7 @@ final class LiveActivityManager: ObservableObject {
 
     /// 追踪刷新：每 12 秒拉一次实时数据；临近到站 / 发车时提前在区间切换点刷新，到站后立即接续下一站
     private func refreshLineTrack() async {
-        guard let ctx = trackCtx, ctx.mode != "station", let a = trackingActivity else { return }
+        guard let ctx = trackCtx, ctx.mode != "station", trackingActivity != nil else { return }
 
         // 1) 先用缓存里的完整时刻表按当前时刻推进到下一段，避免到站瞬间停在 0:00 等网络
         let quickNow = Date()

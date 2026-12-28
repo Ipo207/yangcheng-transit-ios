@@ -578,7 +578,9 @@ enum MetroRealtimeService {
         // 1) 正在站台停靠：到站瞬间优先归到停靠站，避免停在 0:00；终点站到达后不再算停靠
         for i in 0..<(stops.count - 1) {
             let st = stops[i]
-            guard let arr = st.arr ?? st.dep, let dep = st.dep ?? arr, now >= arr, now < dep else { continue }
+            guard let arr = st.arr ?? st.dep else { continue }
+            let dep = st.dep ?? arr
+            guard now >= arr, now < dep else { continue }
             guard let curIdx = idxMap[st.name] else { return nil }
             var dir: Int?
             if i + 1 < stops.count {
