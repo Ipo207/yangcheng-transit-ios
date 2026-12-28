@@ -27,6 +27,10 @@ struct NextTrainProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: SelectWidgetStopIntent, in context: Context) async -> NextTrainEntry {
         let now = Date()
+        // 小组件库预览直接用本地时刻表即时渲染，不等网络，避免一直显示骨架占位
+        if context.isPreview {
+            return entry(for: now, configuration: configuration, live: nil)
+        }
         if let sel = resolve(configuration, now: now) {
             let live = await MetroRealtimeService.fetchStationLive(routeId: sel.routeId, index: sel.idx, dir: sel.dir, now: now)
             return entry(for: now, configuration: configuration, live: live)

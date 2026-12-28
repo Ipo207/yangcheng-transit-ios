@@ -545,6 +545,18 @@ enum MetroRealtimeService {
         return route.stations.contains { $0.name == terminal }
     }
 
+    /// 按指定时刻把某列车的完整时刻表换算成当前所在区间（供列车追踪跨站续跟使用）
+    static func liveSegment(for raw: GZTrain, routeId: String, now: Date) -> LiveTrainSegment? {
+        buildSegment(raw: raw, routeId: routeId, now: now)
+    }
+
+    /// 该车完整时刻表的终点站名（环线为回到起点站的闭环终点）
+    static func terminalStationName(for raw: GZTrain, routeId: String) -> String? {
+        guard let route = TransitData.shared.routeById[routeId],
+              let train = normalize(raw, route: route) else { return nil }
+        return train.stops.last?.name
+    }
+
     private static func buildSegment(raw: GZTrain, routeId: String, now: Date) -> LiveTrainSegment? {
         guard let route = TransitData.shared.routeById[routeId],
               let train = normalize(raw, route: route),
@@ -563,26 +575,10 @@ enum MetroRealtimeService {
         let terminal = train.terminal.isEmpty ? (stops.last?.name ?? "") : train.terminal
         let shortTurn = isShortTurn(routeId: routeId, terminal: terminal, route: route)
 
-        // 1) 运行在区间中
-        if stops.count >= 2 {
-            for i in 0..<(stops.count - 1) {
-                let cur = stops[i]
-                let nxt = stops[i + 1]
-                guard let dep = cur.dep ?? cur.arr, let arr = nxt.arr ?? nxt.dep else { continue }
-                if now >= dep && now <= arr {
-                    guard let a = idxMap[cur.name], let b = idxMap[nxt.name], a != b else { return nil }
-                    let dir = routeDirection(routeId: routeId, fromIdx: a, toIdx: b)
-                    let span = max(1, arr.timeIntervalSince(dep))
-                    let p = max(0, min(1, now.timeIntervalSince(dep) / span))
-                    return LiveTrainSegment(id: trainId, trainNo: trainNo, direction: dir, from: cur.name, to: nxt.name, atStation: false, isExpress: express, terminal: terminal, isShortTurn: shortTurn, startAt: dep, endAt: arr, progress: p)
-                }
-            }
-        }
-
-        // 2) 正在站台停靠
-        for i in 0..<stops.count {
+        // 1) 正在站台停靠：到站瞬间优先归到停靠站，避免停在 0:00；终点站到达后不再算停靠
+        for i in 0..<(stops.count - 1) {
             let st = stops[i]
-            guard let arr = st.arr, let dep = st.dep, now >= arr, now <= dep else { continue }
+            guard let arr = st.arr ?? st.dep, let dep = st.dep ?? arr, now >= arr, now < dep else { continue }
             guard let curIdx = idxMap[st.name] else { return nil }
             var dir: Int?
             if i + 1 < stops.count {
@@ -605,6 +601,20 @@ enum MetroRealtimeService {
                 return LiveTrainSegment(id: trainId, trainNo: trainNo, direction: dir, from: st.name, to: st.name, atStation: true, isExpress: express, terminal: terminal, isShortTurn: shortTurn, startAt: arr, endAt: dep, progress: 0)
             }
             return nil
+        }
+
+        // 2) 运行在区间中（左闭右开，到站瞬间交给上面的停靠分支，离开站台后立刻接下一段）
+        for i in 0..<(stops.count - 1) {
+            let cur = stops[i]
+            let nxt = stops[i + 1]
+            guard let dep = cur.dep ?? cur.arr, let arr = nxt.arr ?? nxt.dep else { continue }
+            if now >= dep && now < arr {
+                guard let a = idxMap[cur.name], let b = idxMap[nxt.name], a != b else { return nil }
+                let dir = routeDirection(routeId: routeId, fromIdx: a, toIdx: b)
+                let span = max(1, arr.timeIntervalSince(dep))
+                let p = max(0, min(1, now.timeIntervalSince(dep) / span))
+                return LiveTrainSegment(id: trainId, trainNo: trainNo, direction: dir, from: cur.name, to: nxt.name, atStation: false, isExpress: express, terminal: terminal, isShortTurn: shortTurn, startAt: dep, endAt: arr, progress: p)
+            }
         }
         return nil
     }

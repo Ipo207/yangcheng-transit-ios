@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.18.0 · iOS 原生版（未签名 IPA）。本版更新：① 主屏小组件全部升级为联网实时数据：直接请求 metro-trace 拉取所选站点/方向的实时到站时刻，显示绿色「实时 HH:mm」角标；网络失败或接口无数据时自动回退时刻表并标注「时刻表」。② 新增「近五班列车」小组件（中号/大号）：显示接下来五班车的到站时刻与等待时间，大号带大倒计时与完整列表。③ 新增「车站总览」小组件（大号）：双方向实时倒计时、近三班时刻、首末班车一屏看完。④ 时间线在每班车到站后自动切到下一条，并约每 2 分钟请求刷新；无实时数据时继续显示时刻表倒计时兜底。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
-          if gh release view v1.18.0 >/dev/null 2>&1; then
-            gh release edit v1.18.0 --title "羊城出行 v1.18.0（iOS 原生 · 小组件全面实时化 + 近五班列车 / 车站总览大号小组件 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.19.0 · iOS 原生版（未签名 IPA）。本版更新：① 修复列车追踪到站后停在 0:00 不动：追踪刷新会精确卡在到站 / 发车边界后自动切换，到站先显示停靠站并倒计时到发车，再续跟下一站；② 追踪改用列车完整时刻表按当前时刻计算所在区间，不再因离开线路采样站而显示「已结束」；③ 从站点「近五班列车」开启的到站追踪，到站后自动切换为线路追踪，继续显示下一站药丸编号和倒计时，直到终点站才结束；④ 修复小组件库预览一直显示骨架占位：预览改用本地时刻表即时渲染，不再等待联网。注：App 被系统挂起后仍受 iOS 后台限制，回到 App 会自动继续刷新。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
+          if gh release view v1.19.0 >/dev/null 2>&1; then
+            gh release edit v1.19.0 --title "羊城出行 v1.19.0（iOS 原生 · 列车追踪跨站续跟修复 + 小组件预览修复 · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.18.0 --title "羊城出行 v1.18.0（iOS 原生 · 小组件全面实时化 + 近五班列车 / 车站总览大号小组件 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.19.0 --title "羊城出行 v1.19.0（iOS 原生 · 列车追踪跨站续跟修复 + 小组件预览修复 · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.18.0 "$IPA" --clobber
+          gh release upload v1.19.0 "$IPA" --clobber
 
   screenshots:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[shots]')

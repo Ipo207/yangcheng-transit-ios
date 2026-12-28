@@ -25,22 +25,21 @@ final class LiveActivityManager: ObservableObject {
     }
 
     private struct TrackContext {
-        /// "line"（线路上的运行列车）/ "station"（近五班列车 → 追踪到站）
-        let mode: String
+        /// "line"（线路上的运行列车）/ "station"（近五班列车 → 追踪到站，到站后自动续跟下一站）
+        var mode: String
         let routeId: String
         let dir: Int
         let directionLabel: String
         let trainId: String
         let trainNo: String
-        let stationIndex: Int?
-        let stationName: String?
+        var stationIndex: Int?
+        var stationName: String?
         var lastState: TrainTrackState?
         var emptyStreak: Int
     }
 
     private var activity: Activity<ArrivalActivityAttributes>?
     private var refreshTask: Task<Void, Never>?
-    private var stationAutoEndTask: Task<Void, Never>?
     private var dualContext: DualContext?
     private var trackCtx: TrackContext?
     private var stopObserver: NSObjectProtocol?
@@ -120,7 +119,6 @@ final class LiveActivityManager: ObservableObject {
         dualContext = nil
         trackCtx = nil
         trackedInfo = nil
-        cancelStationAutoEnd()
         ArrivalNotifier.shared.cancelArrival()
 
         let attrs = ArrivalActivityAttributes(
@@ -279,7 +277,6 @@ final class LiveActivityManager: ObservableObject {
                 emptyStreak: 0
             )
             trackedInfo = TrackedTrainInfo(routeId: route.id, trainId: train.id, trainNo: train.trainNo, state: initial)
-            cancelStationAutoEnd()
             ArrivalNotifier.shared.cancelArrival()
             Task {
                 for o in old where o.id != a.id {
@@ -296,7 +293,7 @@ final class LiveActivityManager: ObservableObject {
         }
     }
 
-    /// 站点详情页「近五班列车」：追踪某一班车到该站，灵动岛显示到站倒计时；成功返回 true
+    /// 站点详情页「近五班列车」：追踪某一班车到该站，灵动岛显示到站倒计时；到站后自动续跟下一站；成功返回 true
     @discardableResult
     func startStationTracking(
         route: MetroRoute,
@@ -353,11 +350,8 @@ final class LiveActivityManager: ObservableObject {
                 emptyStreak: 0
             )
             trackedInfo = TrackedTrainInfo(routeId: route.id, trainId: train.id, trainNo: train.trainNo, state: initial)
-            cancelStationAutoEnd()
             ArrivalNotifier.shared.cancelArrival()
-            if arrived {
-                scheduleStationAutoEnd(routeId: route.id, trainId: train.id, trainNo: train.trainNo)
-            } else {
+            if !arrived {
                 ArrivalNotifier.shared.scheduleStationArrival(
                     routeId: route.id,
                     lineName: route.name,
@@ -389,7 +383,6 @@ final class LiveActivityManager: ObservableObject {
         trackCtx = nil
         trackedInfo = nil
         activity = nil
-        cancelStationAutoEnd()
         ArrivalNotifier.shared.cancelArrival()
         let all = Activity<ArrivalActivityAttributes>.activities
         Task {
@@ -408,7 +401,6 @@ final class LiveActivityManager: ObservableObject {
             trackCtx = nil
             trackedInfo = nil
             activity = nil
-            cancelStationAutoEnd()
             ArrivalNotifier.shared.cancelArrival()
             return
         }
@@ -442,11 +434,8 @@ final class LiveActivityManager: ObservableObject {
             lastState: state,
             emptyStreak: 0
         )
-        cancelStationAutoEnd()
         if state.isStationMode {
-            if state.status == "arrived" {
-                scheduleStationAutoEnd(routeId: a.attributes.lineId, trainId: state.trainId, trainNo: state.trainNo)
-            } else {
+            if state.status != "arrived" {
                 let lineName = TransitData.shared.routeById[a.attributes.lineId]?.name ?? a.attributes.lineName
                 ArrivalNotifier.shared.scheduleStationArrival(
                     routeId: a.attributes.lineId,
@@ -461,37 +450,30 @@ final class LiveActivityManager: ObservableObject {
         startTrackRefreshLoop()
     }
 
-    /// 到站约 60 秒后自动结束到站追踪（仍可手动提前停止）
-    private func scheduleStationAutoEnd(routeId: String, trainId: String, trainNo: String) {
-        guard stationAutoEndTask == nil else { return }
-        stationAutoEndTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 60_000_000_000)
-            guard !Task.isCancelled, let self = self else { return }
-            guard let info = self.trackedInfo,
-                  info.routeId == routeId,
-                  info.trainId == trainId,
-                  info.trainNo == trainNo,
-                  info.state.isStationMode,
-                  info.state.status == "arrived" else { return }
-            self.stopTracking()
-        }
-    }
-
-    private func cancelStationAutoEnd() {
-        stationAutoEndTask?.cancel()
-        stationAutoEndTask = nil
-    }
-
-    /// 追踪刷新：每 12 秒拉一次线路实时数据并更新活动内容
+    /// 追踪刷新：每 12 秒拉一次实时数据；临近到站 / 发车时提前在区间切换点刷新，到站后立即接续下一站
     private func startTrackRefreshLoop() {
         refreshTask?.cancel()
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refreshTrack()
                 if Task.isCancelled { break }
-                try? await Task.sleep(nanoseconds: 12_000_000_000)
+                let delay = self?.nextTrackRefreshDelay() ?? 12
+                try? await Task.sleep(nanoseconds: UInt64(max(0.4, delay) * 1_000_000_000))
             }
         }
+    }
+
+    /// 下一次追踪刷新间隔：在到站 / 发车边界后约 0.8 秒立刻刷新，其余时间保持 12 秒
+    private func nextTrackRefreshDelay() -> TimeInterval {
+        guard let ctx = trackCtx, let state = ctx.lastState else { return 12 }
+        if state.status == "arrived" { return 3 }
+        if state.status == "lost" { return 6 }
+        if state.isActiveMotion {
+            let remain = state.segmentEnd.timeIntervalSinceNow
+            if remain > 0 { return min(12, max(0.6, remain + 0.25)) }
+            return 0.8
+        }
+        return 12
     }
 
     private func refreshTrack() async {
@@ -503,9 +485,59 @@ final class LiveActivityManager: ObservableObject {
         }
     }
 
-    /// 线路追踪刷新：每 12 秒拉一次线路实时数据并更新活动内容
+    /// 用列车完整时刻表按当前时刻定位所在区间（即使已离开线路采样站，也能继续跟踪后续站点）
+    private func segmentFromTrainDetail(routeId: String, trainId: String, now: Date) async -> LiveTrainSegment? {
+        guard !trainId.isEmpty,
+              let raw = await MetroRealtimeService.fetchSingleTrainDetail(id: trainId),
+              let seg = MetroRealtimeService.liveSegment(for: raw, routeId: routeId, now: now) else { return nil }
+        return seg
+    }
+
+    /// 应用线路追踪区间并刷新灵动岛
+    private func applyLineSegment(
+        _ train: LiveTrainSegment,
+        latest: TrackContext,
+        now: Date,
+        activity: Activity<ArrivalActivityAttributes>
+    ) async {
+        guard let route = TransitData.shared.routeById[latest.routeId] else { return }
+        let st = Self.makeTrackState(
+            route: route,
+            dir: latest.dir,
+            directionLabel: latest.directionLabel,
+            train: train,
+            now: now,
+            status: train.atStation ? "atStation" : "run",
+            message: ""
+        )
+        var updated = latest
+        updated.mode = "line"
+        updated.stationIndex = nil
+        updated.stationName = nil
+        updated.lastState = st
+        updated.emptyStreak = 0
+        trackCtx = updated
+        trackedInfo = TrackedTrainInfo(routeId: latest.routeId, trainId: latest.trainId, trainNo: latest.trainNo, state: st)
+        await activity.update(Self.trackingContent(st))
+    }
+
+    /// 追踪刷新：每 12 秒拉一次实时数据；临近到站 / 发车时提前在区间切换点刷新，到站后立即接续下一站
     private func refreshLineTrack() async {
         guard let ctx = trackCtx, ctx.mode != "station", let a = trackingActivity else { return }
+
+        // 1) 先用缓存里的完整时刻表按当前时刻推进到下一段，避免到站瞬间停在 0:00 等网络
+        let quickNow = Date()
+        if let quick = await segmentFromTrainDetail(routeId: ctx.routeId, trainId: ctx.trainId, now: quickNow) {
+            if Task.isCancelled { return }
+            guard let latest = trackCtx,
+                  latest.mode != "station",
+                  latest.routeId == ctx.routeId,
+                  latest.trainId == ctx.trainId,
+                  latest.trainNo == ctx.trainNo,
+                  let active = trackingActivity else { return }
+            await applyLineSegment(quick, latest: latest, now: quickNow, activity: active)
+        }
+
         let before = MetroRealtimeStore.shared.lineLive(routeId: ctx.routeId, dir: ctx.dir)?.fetchedAt
         await MetroRealtimeStore.shared.refreshLine(routeId: ctx.routeId, dir: ctx.dir)
         if Task.isCancelled { return }
@@ -526,8 +558,12 @@ final class LiveActivityManager: ObservableObject {
         let nextState: TrainTrackState
 
         if let live, live.supported, live.error == nil {
-            let sameTrain = live.trains.first(where: { $0.id == latest.trainId })
-                ?? live.trains.first(where: { !latest.trainNo.isEmpty && $0.trainNo == latest.trainNo })
+            // 完整时刻表优先（可覆盖线路采样站以外的最后一程）；没有详情时再退回线路快照
+            var sameTrain = await segmentFromTrainDetail(routeId: latest.routeId, trainId: latest.trainId, now: now)
+            if sameTrain == nil {
+                sameTrain = live.trains.first(where: { $0.id == latest.trainId })
+                    ?? live.trains.first(where: { !latest.trainNo.isEmpty && $0.trainNo == latest.trainNo })
+            }
             if let train = sameTrain, let route = TransitData.shared.routeById[latest.routeId] {
                 let st = Self.makeTrackState(
                     route: route,
@@ -542,11 +578,11 @@ final class LiveActivityManager: ObservableObject {
                 updated.emptyStreak = 0
                 trackCtx = updated
                 trackedInfo = TrackedTrainInfo(routeId: latest.routeId, trainId: latest.trainId, trainNo: latest.trainNo, state: st)
-                await a.update(Self.trackingContent(st))
+                await active.update(Self.trackingContent(st))
                 return
             }
 
-            // 本次成功联网但列表里没有这趟车
+            // 本次成功联网且完整时刻表也没有后续区间：这趟车确实到终点/结束运营了
             updated.emptyStreak += 1
             if var last = updated.lastState {
                 if updated.emptyStreak >= 2 {
@@ -567,26 +603,102 @@ final class LiveActivityManager: ObservableObject {
                 return
             }
         } else {
-            // 网络失败 / 未取到有效数据：保留最后位置，提示断线
+            // 网络失败 / 未取到线路快照：仍尽量用已缓存的完整时刻表推进到下一站
+            if let seg = await segmentFromTrainDetail(routeId: latest.routeId, trainId: latest.trainId, now: now) {
+                if Task.isCancelled { return }
+                guard let fresh = trackCtx,
+                      fresh.mode != "station",
+                      fresh.trainId == latest.trainId,
+                      let act = trackingActivity else { return }
+                await applyLineSegment(seg, latest: fresh, now: now, activity: act)
+                return
+            }
             guard var last = updated.lastState else { return }
             last.message = "实时连接中断 · 正在重试"
+            last.updatedAt = now
+            last.updatedText = MetroTime.hms(now)
             updated.lastState = last
             nextState = last
         }
 
         trackCtx = updated
         trackedInfo = TrackedTrainInfo(routeId: latest.routeId, trainId: latest.trainId, trainNo: latest.trainNo, state: nextState)
-        await a.update(Self.trackingContent(nextState, staleAfter: 45))
+        await active.update(Self.trackingContent(nextState, staleAfter: 45))
     }
 
-    /// 到站追踪刷新：每 12 秒拉一次站点实时数据，匹配所追班次并更新到达倒计时
+    /// 到站追踪：到站后自动切换为线路追踪，继续跟到下一站；仅终点站才结束
+    private func continueTrackingAfterArrival(
+        latest: TrackContext,
+        station: String,
+        now: Date
+    ) async -> Bool {
+        guard let raw = await MetroRealtimeService.fetchSingleTrainDetail(id: latest.trainId) else { return false }
+        if Task.isCancelled { return false }
+        guard let fresh = trackCtx,
+              fresh.mode == "station",
+              fresh.routeId == latest.routeId,
+              fresh.trainId == latest.trainId,
+              let active = trackingActivity else { return false }
+
+        if let seg = MetroRealtimeService.liveSegment(for: raw, routeId: fresh.routeId, now: now) {
+            ArrivalNotifier.shared.cancelArrival()
+            await applyLineSegment(seg, latest: fresh, now: now, activity: active)
+            return true
+        }
+
+        // 完整时刻表已经没有后续区间：若目标站就是终点站，则本趟追踪正常结束
+        let terminal = MetroRealtimeService.terminalStationName(for: raw, routeId: fresh.routeId)
+        guard let terminal = terminal, terminal == station else { return false }
+        var updated = fresh
+        updated.mode = "line"
+        if var last = updated.lastState {
+            last.status = "finished"
+            last.message = "已到达终点站 \(station)"
+            last.atStation = false
+            last.segmentEnd = now
+            last.updatedAt = now
+            last.updatedText = MetroTime.hms(now)
+            updated.lastState = last
+            trackCtx = updated
+            trackedInfo = TrackedTrainInfo(routeId: fresh.routeId, trainId: fresh.trainId, trainNo: fresh.trainNo, state: last)
+            ArrivalNotifier.shared.cancelArrival()
+            await active.update(Self.trackingContent(last, staleAfter: 60))
+        }
+        return true
+    }
+
+    /// 到站追踪刷新：每 12 秒拉一次站点实时数据；到站后不再停在“已到站”，自动续跟下一站
     private func refreshStationTrack() async {
         guard let ctx = trackCtx,
               ctx.mode == "station",
               let index = ctx.stationIndex,
               let station = ctx.stationName,
-              trackingActivity != nil else { return }
-        if let last = ctx.lastState, last.status == "arrived" { return }
+              let active = trackingActivity else { return }
+
+        let startNow = Date()
+        if let last = ctx.lastState, last.status == "arrived" || last.segmentEnd <= startNow.addingTimeInterval(0.5) {
+            if await continueTrackingAfterArrival(latest: ctx, station: station, now: startNow) {
+                return
+            }
+            // 暂时拿不到完整时刻表（断网等）：保留“已到站”，稍后继续重试续跟
+            guard let latest = trackCtx,
+                  latest.mode == "station",
+                  latest.trainId == ctx.trainId,
+                  var arrivedState = latest.lastState else { return }
+            arrivedState.status = "arrived"
+            arrivedState.atStation = false
+            arrivedState.message = "已到达 \(station) · 正在继续追踪下一站…"
+            arrivedState.updatedAt = startNow
+            arrivedState.updatedText = MetroTime.hms(startNow)
+            var updated = latest
+            updated.lastState = arrivedState
+            trackCtx = updated
+            trackedInfo = TrackedTrainInfo(routeId: latest.routeId, trainId: latest.trainId, trainNo: latest.trainNo, state: arrivedState)
+            ArrivalNotifier.shared.cancelArrival()
+            await active.update(Self.trackingContent(arrivedState, staleAfter: 45))
+            return
+        }
+
         let live = await MetroRealtimeService.fetchStationLive(routeId: ctx.routeId, index: index, dir: ctx.dir)
         if Task.isCancelled { return }
         guard let latest = trackCtx,
@@ -594,7 +706,7 @@ final class LiveActivityManager: ObservableObject {
               latest.routeId == ctx.routeId,
               latest.trainId == ctx.trainId,
               latest.trainNo == ctx.trainNo,
-              let active = trackingActivity,
+              let act = trackingActivity,
               var last = latest.lastState else { return }
 
         let now = Date()
@@ -613,15 +725,15 @@ final class LiveActivityManager: ObservableObject {
                 last.terminal = train.terminal
                 last.isExpress = train.isExpress
                 last.isShortTurn = train.isShortTurn
-                last.message = arrived ? "已到达 \(station)" : ""
+                last.message = arrived ? "已到达 \(station) · 正在继续追踪下一站…" : ""
                 last.updatedAt = now
                 last.updatedText = MetroTime.hms(now)
             } else if last.segmentEnd <= now.addingTimeInterval(10) {
-                // 已过到达时刻且列表中不再有这班车：判定为已到站
+                // 已过到达时刻且列表中不再有这班车：判定为已到站，下一轮续跟
                 updated.emptyStreak = 0
                 last.status = "arrived"
                 last.atStation = false
-                last.message = "已到达 \(station)"
+                last.message = "已到达 \(station) · 正在继续追踪下一站…"
                 last.updatedAt = now
                 last.updatedText = MetroTime.hms(now)
             } else {
@@ -639,9 +751,9 @@ final class LiveActivityManager: ObservableObject {
             if last.segmentEnd <= now {
                 last.status = "arrived"
                 last.atStation = false
-                last.message = "已到达 \(station)"
+                last.message = "已到达 \(station) · 正在继续追踪下一站…"
             } else if last.status == "arrived" {
-                last.message = "已到达 \(station)"
+                last.message = "已到达 \(station) · 正在继续追踪下一站…"
             } else {
                 last.status = "run"
                 last.message = "实时连接中断 · 正在重试"
@@ -655,7 +767,7 @@ final class LiveActivityManager: ObservableObject {
         trackCtx = updated
         trackedInfo = TrackedTrainInfo(routeId: latest.routeId, trainId: latest.trainId, trainNo: latest.trainNo, state: nextState)
         if nextState.status == "arrived" {
-            scheduleStationAutoEnd(routeId: latest.routeId, trainId: latest.trainId, trainNo: latest.trainNo)
+            ArrivalNotifier.shared.cancelArrival()
         } else {
             let lineName = TransitData.shared.routeById[latest.routeId]?.name ?? "地铁"
             ArrivalNotifier.shared.scheduleStationArrival(
@@ -666,7 +778,7 @@ final class LiveActivityManager: ObservableObject {
                 now: now
             )
         }
-        await active.update(Self.trackingContent(nextState, staleAfter: 45))
+        await act.update(Self.trackingContent(nextState, staleAfter: 45))
     }
 
     /// 灵动岛 / 锁屏上的「停止追踪」按钮经 Intent 结束后，同步清理 App 内状态
@@ -677,7 +789,6 @@ final class LiveActivityManager: ObservableObject {
         trackCtx = nil
         trackedInfo = nil
         activity = nil
-        cancelStationAutoEnd()
         ArrivalNotifier.shared.cancelArrival()
     }
 
@@ -687,7 +798,6 @@ final class LiveActivityManager: ObservableObject {
         dualContext = nil
         trackCtx = nil
         trackedInfo = nil
-        cancelStationAutoEnd()
         ArrivalNotifier.shared.cancelArrival()
         let all = Activity<ArrivalActivityAttributes>.activities
         Task {

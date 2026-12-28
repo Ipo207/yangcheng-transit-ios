@@ -555,7 +555,7 @@ struct TrackCountdownText: View {
                 Text("定位中")
             } else if track.status == "finished" {
                 Text("已结束")
-            } else if track.segmentEnd.timeIntervalSinceNow > 0.5 {
+            } else if track.segmentEnd.timeIntervalSinceNow > 1.0 {
                 let end = max(track.segmentEnd, Date().addingTimeInterval(1))
                 Text(timerInterval: Date()...end, countsDown: true, showsHours: false)
             } else {

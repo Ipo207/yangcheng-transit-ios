@@ -23,13 +23,14 @@ enum WidgetRealtimeHelper {
         return "实时"
     }
 
-    /// 在每班车到站后切到下一条时间线条目，避免 WidgetKit 刷新受限时倒计时停在 00:00
+    /// 在每班车到站后切到下一条时间线条目，避免 WidgetKit 刷新受限时倒计时停在 00:00。
+    /// 实时数据在到站后 25 秒内仍会把该班车判为「即将到站」，所以切换点放在到站后第 26 秒，确保能选到下一班。
     static func transitionDates(live: StationLive?, now: Date, limit: Int = 5) -> [Date] {
         guard let live = live, live.error == nil, live.supported else { return [now] }
         var dates: [Date] = [now]
         let future = live.arrivals.filter { $0 > now.addingTimeInterval(4) }.sorted().prefix(limit)
         for d in future {
-            let t = d.addingTimeInterval(2)
+            let t = d.addingTimeInterval(26)
             if t.timeIntervalSince(now) > 2 { dates.append(t) }
         }
         return dates
@@ -42,7 +43,7 @@ enum WidgetRealtimeHelper {
             guard let live = live, live.error == nil, live.supported else { continue }
             let future = live.arrivals.filter { $0 > now.addingTimeInterval(4) }.sorted().prefix(limitPerDir)
             for d in future {
-                let t = d.addingTimeInterval(2)
+                let t = d.addingTimeInterval(26)
                 if t.timeIntervalSince(now) > 2 { dates.append(t) }
             }
         }

@@ -34,6 +34,9 @@ struct UpcomingListProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: SelectWidgetStopIntent, in context: Context) async -> UpcomingListEntry {
         let now = Date()
+        if context.isPreview {
+            return entry(for: now, configuration: configuration, live: nil)
+        }
         let live: StationLive?
         if let sel = resolve(configuration, now: now) {
             live = await MetroRealtimeService.fetchStationLive(routeId: sel.routeId, index: sel.idx, dir: sel.dir, now: now)

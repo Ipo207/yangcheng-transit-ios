@@ -26,6 +26,9 @@ struct StationOverviewProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: SelectWidgetStationIntent, in context: Context) async -> StationOverviewEntry {
         let now = Date()
+        if context.isPreview {
+            return entry(for: now, configuration: configuration, live0: nil, live1: nil)
+        }
         let lives = await fetchLives(configuration, now: now)
         return entry(for: now, configuration: configuration, live0: lives.0, live1: lives.1)
     }

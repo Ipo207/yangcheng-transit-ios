@@ -288,7 +288,7 @@ struct UpcomingTrainsCard: View {
                 }
             }
 
-            Text("\(direction) · 点击「追踪」后，在灵动岛 / 锁屏查看这班车到 \(station)站的实时倒计时")
+            Text("\(direction) · 点击「追踪」后，在灵动岛 / 锁屏查看这班车到 \(station)站的实时倒计时，到站后自动继续追踪下一站")
                 .font(.system(size: 11.5))
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -361,7 +361,7 @@ struct UpcomingTrainsCard: View {
     private func trackingBanner(_ info: TrackedTrainInfo) -> some View {
         let t = info.state
         let summary: String = {
-            if t.status == "arrived" { return "已到达 \(station)站" }
+            if t.status == "arrived" { return "已到达 \(station)站 · 正在续跟下一站" }
             if t.status == "lost" { return t.message.isEmpty ? "正在重新定位列车…" : t.message }
             return "预计 \(t.arrivalClockText) 到站 · \(t.statusText)"
         }()
