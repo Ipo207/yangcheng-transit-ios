@@ -2,7 +2,7 @@ import WidgetKit
 import SwiftUI
 import AppIntents
 
-// MARK: - 主屏小组件：可自选地铁站，同时显示两个方向的下一班到站
+// MARK: - 主屏小组件：联网实时双方向到站
 
 struct StationBoardEntry: TimelineEntry {
     let date: Date
@@ -13,25 +13,55 @@ struct StationBoardEntry: TimelineEntry {
     let fgHex: String
     let dirLabels: [String]
     let infos: [ArrInfo]
+    let isLive: Bool
+    let sourceText: String
 }
 
 struct StationBoardProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> StationBoardEntry {
-        entry(for: Date(), configuration: SelectWidgetStationIntent(station: nil))
+        entry(for: Date(), configuration: SelectWidgetStationIntent(station: nil), live0: nil, live1: nil)
     }
 
     func snapshot(for configuration: SelectWidgetStationIntent, in context: Context) async -> StationBoardEntry {
-        entry(for: Date(), configuration: configuration)
+        let now = Date()
+        let lives = await fetchLives(configuration, now: now)
+        return entry(for: now, configuration: configuration, live0: lives.0, live1: lives.1)
     }
 
     func timeline(for configuration: SelectWidgetStationIntent, in context: Context) async -> Timeline<StationBoardEntry> {
         let now = Date()
-        let e = entry(for: now, configuration: configuration)
-        let next = Calendar.current.date(byAdding: .minute, value: 1, to: now) ?? now.addingTimeInterval(60)
-        return Timeline(entries: [e], policy: .after(next))
+        let lives = await fetchLives(configuration, now: now)
+        let dates = WidgetRealtimeHelper.transitionDates(live0: lives.0, live1: lives.1, now: now, limitPerDir: 4)
+        let entries = dates.map { entry(for: $0, configuration: configuration, live0: lives.0, live1: lives.1) }
+        let hasLive = (lives.0?.supported == true && lives.0?.error == nil) || (lives.1?.supported == true && lives.1?.error == nil)
+        return Timeline(entries: entries, policy: WidgetRealtimeHelper.reloadPolicy(now: now, hasLive: hasLive))
     }
 
-    private func entry(for now: Date, configuration: SelectWidgetStationIntent) -> StationBoardEntry {
+    private func resolve(_ configuration: SelectWidgetStationIntent, now: Date) -> (routeId: String, idx: Int)? {
+        let selection = configuration.station
+        let routeId = selection?.routeId ?? "5"
+        let station = selection?.station ?? "淘金"
+        let rows = TransitData.shared.routeRows(routeId, now: now)
+        guard let idx = rows.firstIndex(where: { $0.name == station && $0.open }) else { return nil }
+        return (routeId, idx)
+    }
+
+    private func fetchLives(_ configuration: SelectWidgetStationIntent, now: Date) async -> (StationLive?, StationLive?) {
+        guard let sel = resolve(configuration, now: now) else { return (nil, nil) }
+        async let a = MetroRealtimeService.fetchStationLive(routeId: sel.routeId, index: sel.idx, dir: 0, now: now)
+        async let b = MetroRealtimeService.fetchStationLive(routeId: sel.routeId, index: sel.idx, dir: 1, now: now)
+        let (l0, l1) = await (a, b)
+        return (l0, l1)
+    }
+
+    private func makeInfo(routeId: String, idx: Int, dir: Int, live: StationLive?, now: Date) -> ArrInfo {
+        if let live = live {
+            return MetroRealtimeArr.arrInfo(routeId: routeId, index: idx, dir: dir, live: live, loading: false, now: now)
+        }
+        return ScheduleEngine.arrInfo(routeId, idx, dir, now)
+    }
+
+    private func entry(for now: Date, configuration: SelectWidgetStationIntent, live0: StationLive?, live1: StationLive?) -> StationBoardEntry {
         // 未配置时默认 5 号线淘金站
         let selection = configuration.station
         let routeId = selection?.routeId ?? "5"
@@ -50,12 +80,15 @@ struct StationBoardProvider: AppIntentTimelineProvider {
             return StationBoardEntry(
                 date: now, station: station, routeName: r?.name ?? "地铁",
                 badge: r?.badge ?? "5", colorHex: r?.color ?? "#e2231a", fgHex: r?.fg ?? "#ffffff",
-                dirLabels: ["方向一", "方向二"], infos: [i0, i1]
+                dirLabels: ["方向一", "方向二"], infos: [i0, i1],
+                isLive: false, sourceText: "时刻表"
             )
         }
         let labels = ScheduleEngine.dirInfo(routeId, idx, now: now)?.labels ?? ["方向一", "方向二"]
-        let i0 = ScheduleEngine.arrInfo(routeId, idx, 0, now)
-        let i1 = ScheduleEngine.arrInfo(routeId, idx, 1, now)
+        let i0 = makeInfo(routeId: routeId, idx: idx, dir: 0, live: live0, now: now)
+        let i1 = makeInfo(routeId: routeId, idx: idx, dir: 1, live: live1, now: now)
+        let isLive = !i0.isTimetable || !i1.isTimetable
+        let sourceText = WidgetRealtimeHelper.sourceText(infos: [i0, i1], live: live0 ?? live1)
         return StationBoardEntry(
             date: now,
             station: station,
@@ -64,7 +97,9 @@ struct StationBoardProvider: AppIntentTimelineProvider {
             colorHex: r?.color ?? "#e2231a",
             fgHex: r?.fg ?? "#ffffff",
             dirLabels: labels,
-            infos: [i0, i1]
+            infos: [i0, i1],
+            isLive: isLive,
+            sourceText: sourceText
         )
     }
 }
@@ -86,9 +121,7 @@ struct StationBoardWidgetView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                Text("双方向到站")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                sourceTag
             }
 
             HStack(alignment: .top, spacing: 10) {
@@ -106,6 +139,20 @@ struct StationBoardWidgetView: View {
                     endPoint: .bottomTrailing
                 )
             }
+        }
+    }
+
+    private var sourceTag: some View {
+        HStack(spacing: 3) {
+            if entry.isLive {
+                Circle()
+                    .fill(Color(hex: "#30D158"))
+                    .frame(width: 5, height: 5)
+            }
+            Text(entry.sourceText)
+                .font(.system(size: 9, weight: entry.isLive ? .medium : .regular))
+                .foregroundStyle(entry.isLive ? (scheme == .dark ? Color(hex: "#30D158") : Color(hex: "#1B9A48")) : Color.secondary)
+                .lineLimit(1)
         }
     }
 
@@ -165,7 +212,7 @@ struct StationBoardWidget: Widget {
             StationBoardWidgetView(entry: entry)
         }
         .configurationDisplayName("双方向到站")
-        .description("选择一个地铁站，同时查看两个方向的下一班到站。")
+        .description("选择一个地铁站，联网实时查看两个方向的下一班到站。")
         .supportedFamilies([.systemMedium])
     }
 }

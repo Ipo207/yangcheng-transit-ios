@@ -10,6 +10,8 @@ struct ArrivalWidgetsBundle: WidgetBundle {
         NextTrainWidget()
         StationBoardWidget()
         FirstLastWidget()
+        UpcomingListWidget()
+        StationOverviewWidget()
     }
 }
 

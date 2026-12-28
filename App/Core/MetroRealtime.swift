@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 // MARK: - 广州地铁联网实时到站（metro-trace 接口）
 // 数据来源：https://nmtr.site/api/metro-trace/gzmtr/*

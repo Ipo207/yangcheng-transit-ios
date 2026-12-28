@@ -2,7 +2,7 @@ import WidgetKit
 import SwiftUI
 import AppIntents
 
-// MARK: - 主屏小组件：可自选站点与方向，显示下一班到站倒计时（系统 Text(timerInterval:) 自动跳动）
+// MARK: - 主屏小组件：联网实时下一班到站，支持小号 / 中号
 
 struct NextTrainEntry: TimelineEntry {
     let date: Date
@@ -16,6 +16,8 @@ struct NextTrainEntry: TimelineEntry {
     let targetDate: Date
     let clockTimes: [String]
     let subText: String
+    let isLive: Bool
+    let sourceText: String
 }
 
 struct NextTrainProvider: AppIntentTimelineProvider {
@@ -24,26 +26,50 @@ struct NextTrainProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: SelectWidgetStopIntent, in context: Context) async -> NextTrainEntry {
-        entry(for: Date(), configuration: configuration)
+        let now = Date()
+        if let sel = resolve(configuration, now: now) {
+            let live = await MetroRealtimeService.fetchStationLive(routeId: sel.routeId, index: sel.idx, dir: sel.dir, now: now)
+            return entry(for: now, configuration: configuration, live: live)
+        }
+        return entry(for: now, configuration: configuration, live: nil)
     }
 
     func timeline(for configuration: SelectWidgetStopIntent, in context: Context) async -> Timeline<NextTrainEntry> {
         let now = Date()
-        let e = entry(for: now, configuration: configuration)
-        let next = Calendar.current.date(byAdding: .minute, value: 1, to: now) ?? now.addingTimeInterval(60)
-        return Timeline(entries: [e], policy: .after(next))
+        let sel = resolve(configuration, now: now)
+        let live: StationLive?
+        if let sel = sel {
+            live = await MetroRealtimeService.fetchStationLive(routeId: sel.routeId, index: sel.idx, dir: sel.dir, now: now)
+        } else {
+            live = nil
+        }
+        let dates = WidgetRealtimeHelper.transitionDates(live: live, now: now, limit: 5)
+        let entries = dates.map { entry(for: $0, configuration: configuration, live: live) }
+        let hasLive = (live?.supported == true) && (live?.error == nil)
+        return Timeline(entries: entries, policy: WidgetRealtimeHelper.reloadPolicy(now: now, hasLive: hasLive))
+    }
+
+    private func resolve(_ configuration: SelectWidgetStopIntent, now: Date) -> (routeId: String, idx: Int, dir: Int)? {
+        let selection = configuration.stop
+        let routeId = selection?.routeId ?? "5"
+        let station = selection?.station ?? "淘金"
+        let dir = selection?.dir ?? 0
+        let rows = TransitData.shared.routeRows(routeId, now: now)
+        guard let idx = rows.firstIndex(where: { $0.name == station && $0.open }) else { return nil }
+        return (routeId, idx, dir)
     }
 
     private func sample(now: Date) -> NextTrainEntry {
         NextTrainEntry(
             date: now, station: "淘金", direction: "往 黄埔新港", badge: "5",
             colorHex: "#e2231a", fgHex: "#ffffff", status: "run", waitSec: 125,
-            targetDate: now.addingTimeInterval(125), clockTimes: ["12:31", "12:36", "12:41"], subText: ""
+            targetDate: now.addingTimeInterval(125), clockTimes: ["12:31", "12:36", "12:41"], subText: "",
+            isLive: true, sourceText: "实时 12:30"
         )
     }
 
-    private func entry(for now: Date, configuration: SelectWidgetStopIntent) -> NextTrainEntry {
-        // 未配置时保持旧版默认：5 号线淘金 · 往黄埔新港
+    private func entry(for now: Date, configuration: SelectWidgetStopIntent, live: StationLive?) -> NextTrainEntry {
+        // 未配置时默认：5 号线淘金 · 往黄埔新港
         let selection = configuration.stop
         let routeId = selection?.routeId ?? "5"
         let station = selection?.station ?? "淘金"
@@ -56,7 +82,8 @@ struct NextTrainProvider: AppIntentTimelineProvider {
             return NextTrainEntry(
                 date: now, station: station, direction: "—", badge: r?.badge ?? "5",
                 colorHex: r?.color ?? "#e2231a", fgHex: r?.fg ?? "#ffffff", status: "closed",
-                waitSec: 0, targetDate: now, clockTimes: [], subText: "暂无数据"
+                waitSec: 0, targetDate: now, clockTimes: [], subText: "暂无数据",
+                isLive: false, sourceText: "时刻表"
             )
         }
         let dm = ScheduleEngine.dirInfo(routeId, idx, now: now)
@@ -67,7 +94,12 @@ struct NextTrainProvider: AppIntentTimelineProvider {
         } else {
             dirLabel = dir == 0 ? "方向一" : "方向二"
         }
-        let info = ScheduleEngine.arrInfo(routeId, idx, dir, now)
+        let info: ArrInfo
+        if let live = live {
+            info = MetroRealtimeArr.arrInfo(routeId: routeId, index: idx, dir: dir, live: live, loading: false, now: now)
+        } else {
+            info = ScheduleEngine.arrInfo(routeId, idx, dir, now)
+        }
         return NextTrainEntry(
             date: now,
             station: station,
@@ -79,7 +111,9 @@ struct NextTrainProvider: AppIntentTimelineProvider {
             waitSec: info.waitSec,
             targetDate: now.addingTimeInterval(max(1, info.waitSec)),
             clockTimes: info.clockTimes,
-            subText: info.subText
+            subText: info.subText,
+            isLive: !info.isTimetable,
+            sourceText: WidgetRealtimeHelper.sourceText(info: info, live: live)
         )
     }
 }
@@ -117,10 +151,9 @@ struct NextTrainWidgetView: View {
                 Text(entry.station)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
-                Text("羊城出行")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                sourceTag
             }
 
             Text(entry.direction)
@@ -136,7 +169,7 @@ struct NextTrainWidgetView: View {
                 clockRow(size: 11)
             } else if !entry.subText.isEmpty {
                 Text(entry.subText)
-                    .font(.system(size: 11))
+                    .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
@@ -158,9 +191,12 @@ struct NextTrainWidgetView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                Text("下一班 · 羊城出行")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                HStack(spacing: 4) {
+                    sourceTag
+                    Text("· 羊城出行")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                }
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 6) {
@@ -174,6 +210,20 @@ struct NextTrainWidgetView: View {
                         .lineLimit(1)
                 }
             }
+        }
+    }
+
+    private var sourceTag: some View {
+        HStack(spacing: 3) {
+            if entry.isLive {
+                Circle()
+                    .fill(Color(hex: "#30D158"))
+                    .frame(width: 5, height: 5)
+            }
+            Text(entry.sourceText)
+                .font(.system(size: 9, weight: entry.isLive ? .medium : .regular))
+                .foregroundStyle(entry.isLive ? (scheme == .dark ? Color(hex: "#30D158") : Color(hex: "#1B9A48")) : Color.secondary)
+                .lineLimit(1)
         }
     }
 
@@ -217,7 +267,7 @@ struct NextTrainWidget: Widget {
             NextTrainWidgetView(entry: entry)
         }
         .configurationDisplayName("下一班到站")
-        .description("选择任意地铁站与方向，主屏查看下一班列车倒计时。")
+        .description("联网实时显示任意地铁站与方向的下一班列车倒计时。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
