@@ -281,10 +281,10 @@ struct UpcomingTrainsCard: View {
                     .foregroundStyle(Theme.textPrimary)
                 Spacer(minLength: 4)
                 if let live = live, live.supported, live.error == nil {
-                    Text("更新 \(MetroTime.hms(live.fetchedAt))")
+                    Text((live.source == .backup ? "备用接口 · " : "") + "更新 \(MetroTime.hms(live.fetchedAt))")
                         .font(.system(size: 10.5, weight: .medium))
                         .monospacedDigit()
-                        .foregroundStyle(Theme.textTertiary)
+                        .foregroundStyle(live.source == .backup ? Theme.amber : Theme.textTertiary)
                 }
             }
 
@@ -300,8 +300,8 @@ struct UpcomingTrainsCard: View {
             if let live = live {
                 if !live.supported {
                     placeholder("该站暂未接入实时列车")
-                } else if live.error != nil {
-                    placeholder("实时列车连接失败，请检查网络")
+                } else if let err = live.error {
+                    placeholder("\(err)，已使用离线时刻表")
                 } else if trains.isEmpty {
                     let outside = MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now)
                     placeholder(outside ? "当前已收车，暂无即将到站的列车" : "当前方向暂无即将到站的列车")

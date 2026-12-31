@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.20.1 · iOS 原生版（未签名 IPA）。本版更新：① 补全 12 号线中段与 13 号线二期西段新站出入口信息：12 号线景泰、柯子岭、麓湖、建设六马路；13 号线鸦岗、庆丰、凰岗、槎龙、松洲、罗冲围、仓边路、执信、梅东路、花城广场北、石牌南、暨大、员村山顶，出入口数据覆盖 336 站 / 1287 个出口（含道路、地标、公交接驳与无障碍设施提示）；② 烈士陵园站补充 12 号线新增 E1 / E2 / E3 / F 口（E2 / E3 直达广东省人民医院门口）；③ 建设六马路站 E（正骨医院新院区）、F（商业体）与执信站 B 口标注「建设中」，已开放的 G / J / M、A / C 口信息同步上线。"
-          if gh release view v1.20.1 >/dev/null 2>&1; then
-            gh release edit v1.20.1 --title "羊城出行 v1.20.1（iOS 原生 · 12/13 号线新站出入口补全 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.20.2 · iOS 原生版（未签名 IPA）。本版更新：① 地铁实时到站新增备用接口：默认请求主接口 nmtr.site，只有主接口连接失败（超时 / 网络 / HTTP 非 2xx / 解析失败）才自动切换备用接口 api.nmtr.site；主接口正常时不会请求备用接口；② 主接口恢复后自动切回主接口（主接口失败后 45 秒重试，备用接口失败后 30 秒重试，主备都失败时短暂冷却 20 秒再试，避免每次请求都卡满超时才退回时刻表）；③ 状态提示更清楚：顶部弹窗提示「主接口连接失败，已自动切换备用接口（api.nmtr.site）」「主接口已恢复，已切回主接口」「主接口与备用接口均连接失败，已回退离线时刻表」；线路页显示「备用接口」标签和备用接口更新时间，线路 / 站点 / 首页到站卡片标注「联网实时（备用接口）」与主接口不可用说明；主备都失败时明确显示「实时接口暂不可用（主接口、备用接口均连接失败），已回退离线时刻表」；④ 说明：备用接口是同一实时数据服务的备用域名，可应对主域名或主路径异常，但若对方整台服务器不可达，主备都会失败并回退离线时刻表，提示中会如实标明。"
+          if gh release view v1.20.2 >/dev/null 2>&1; then
+            gh release edit v1.20.2 --title "羊城出行 v1.20.2（iOS 原生 · 地铁实时主备接口自动切换 · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.20.1 --title "羊城出行 v1.20.1（iOS 原生 · 12/13 号线新站出入口补全 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.20.2 --title "羊城出行 v1.20.2（iOS 原生 · 地铁实时主备接口自动切换 · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.20.1 "$IPA" --clobber
+          gh release upload v1.20.2 "$IPA" --clobber
 
   screenshots:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[shots]')

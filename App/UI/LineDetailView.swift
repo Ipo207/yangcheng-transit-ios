@@ -176,10 +176,14 @@ struct LineDetailView: View {
     private func liveStatus(live: LineLive?, loading: Bool, now: Date) -> (color: Color, text: String) {
         if let live = live {
             if !live.supported { return (Theme.textTertiary, "该线路暂未接入实时") }
-            if live.error != nil { return (Theme.amber, "实时连接失败") }
+            if live.error != nil { return (Theme.amber, "实时接口不可用 · 用时刻表") }
             if loading && live.trains.isEmpty { return (Theme.textTertiary, "联网获取中…") }
             if MetroRealtimeArr.isOutsideServiceHours(routeId: routeId, now: now) {
-                return (Theme.textTertiary, "已收车 · \(MetroTime.hms(live.fetchedAt))")
+                let prefix = live.source == .backup ? "备用接口" : "已收车"
+                return (Theme.textTertiary, "\(prefix) · \(MetroTime.hms(live.fetchedAt))")
+            }
+            if live.source == .backup {
+                return (Theme.amber, "备用接口 · \(MetroTime.hms(live.fetchedAt))")
             }
             return (Theme.green, "联网实时 · \(MetroTime.hms(live.fetchedAt))")
         }
@@ -403,6 +407,14 @@ struct LiveTrainsCard: View {
                 Text("实时列车")
                     .font(.system(size: 12.5, weight: .bold))
                     .foregroundStyle(Theme.textSecondary)
+                if let live = live, live.supported, live.error == nil, live.source == .backup {
+                    Text("备用接口")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(Theme.amber)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Theme.amber.opacity(0.18)))
+                }
                 if let live = live, live.supported, live.error == nil, !live.trains.isEmpty {
                     Text("\(directionLabel) · \(live.trains.count) 列")
                         .font(.system(size: 11.5, weight: .semibold))
@@ -412,7 +424,7 @@ struct LiveTrainsCard: View {
                 }
                 Spacer(minLength: 4)
                 if let live = live, live.supported, live.error == nil, !(loading && live.trains.isEmpty) {
-                    Text("更新 \(MetroTime.hms(live.fetchedAt))")
+                    Text((live.source == .backup ? "备用 · " : "") + "更新 \(MetroTime.hms(live.fetchedAt))")
                         .font(.system(size: 10.5, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(Theme.textTertiary)
@@ -424,8 +436,8 @@ struct LiveTrainsCard: View {
             }
 
             if let live = live, live.supported {
-                if live.error != nil {
-                    placeholder("实时列车连接失败，请检查网络")
+                if let err = live.error {
+                    placeholder("\(err)，已回退离线时刻表")
                 } else if live.trains.isEmpty {
                     if loading {
                         placeholder("正在联网获取列车位置…")

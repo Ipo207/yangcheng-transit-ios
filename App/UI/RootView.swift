@@ -13,6 +13,7 @@ struct RootView: View {
     @StateObject private var app = AppState()
     @StateObject private var favs = FavoritesStore.shared
     @StateObject private var updater = UpdateManager.shared
+    @StateObject private var endpointStatus = RealtimeEndpointStatus.shared
     @Environment(\.scenePhase) private var scenePhase
 
     private var skipLaunchLocation: Bool {
@@ -43,6 +44,30 @@ struct RootView: View {
                 .tag(Tab.map)
         }
         .tint(Theme.accent)
+        .overlay(alignment: .top) {
+            if let notice = endpointStatus.notice {
+                HStack(spacing: 8) {
+                    Image(systemName: notice.isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .font(.system(size: 13, weight: .bold))
+                    Text(notice.text)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(
+                    Capsule().fill(notice.isWarning ? Color(hex: "#8a4b00") : Color(hex: "#0b6b5a"))
+                )
+                .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
+                .padding(.horizontal, 16)
+                .padding(.top, 54)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .id(notice.id)
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: endpointStatus.notice)
         .onAppear {
             applyLaunchArguments()
             Task { @MainActor in ArrivalChime.shared.start() }

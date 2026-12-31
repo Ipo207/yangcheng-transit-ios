@@ -89,6 +89,18 @@ struct StationTrainArrival: Identifiable, Equatable, Sendable {
     }
 }
 
+enum RealtimeSource: String, Sendable, Equatable {
+    case primary
+    case backup
+
+    var label: String {
+        switch self {
+        case .primary: return "主接口"
+        case .backup: return "备用接口"
+        }
+    }
+}
+
 struct StationLive: Sendable {
     let routeId: String
     let index: Int
@@ -102,6 +114,8 @@ struct StationLive: Sendable {
     /// 若首班正停靠站台，返回发车时间
     let dwellUntil: Date?
     let error: String?
+    /// 本次实时数据来自主接口还是备用接口
+    let source: RealtimeSource
 }
 
 struct LineLive: Sendable {
@@ -114,6 +128,8 @@ struct LineLive: Sendable {
     let failedStations: Int
     let totalStations: Int
     let error: String?
+    /// 本次实时数据来自主接口还是备用接口
+    let source: RealtimeSource
 }
 
 struct LineTrainSnapshot: Sendable {
@@ -247,8 +263,188 @@ private actor TrainDetailCache {
     }
 }
 
+// MARK: - 实时接口主备切换（主接口失败才切备用接口）
+
+struct RealtimeEndpointNotice: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let text: String
+    let isWarning: Bool
+}
+
+@MainActor
+final class RealtimeEndpointStatus: ObservableObject {
+    static let shared = RealtimeEndpointStatus()
+
+    @Published private(set) var source: RealtimeSource = .primary
+    @Published private(set) var allDown: Bool = false
+    @Published private(set) var notice: RealtimeEndpointNotice?
+
+    private var dismissTask: Task<Void, Never>?
+
+    private init() {}
+
+    func apply(source: RealtimeSource, allDown: Bool, noticeText: String?, isWarning: Bool) {
+        self.source = source
+        self.allDown = allDown
+        guard let noticeText, !noticeText.isEmpty else { return }
+        dismissTask?.cancel()
+        notice = RealtimeEndpointNotice(text: noticeText, isWarning: isWarning)
+        dismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.notice = nil
+        }
+    }
+}
+
+enum RealtimeEndpointError: LocalizedError {
+    case allFailed
+    case coolingDown
+
+    var errorDescription: String? {
+        switch self {
+        case .allFailed:
+            return "实时接口暂不可用（主接口、备用接口均连接失败）"
+        case .coolingDown:
+            return "实时接口暂不可用（主备均连接失败，稍后自动重试）"
+        }
+    }
+}
+
+actor RealtimeEndpointRouter {
+    struct Endpoint: Sendable {
+        let index: Int
+        let label: String
+        let base: String
+        let timeout: TimeInterval
+
+        var source: RealtimeSource { index == 0 ? .primary : .backup }
+    }
+
+    static let shared = RealtimeEndpointRouter()
+
+    /// 主接口：nmtr.site 官方路径；备用接口：同服务的 api.nmtr.site 备用域名。
+    let endpoints: [Endpoint] = [
+        Endpoint(index: 0, label: "主接口", base: "https://nmtr.site/api/metro-trace/gzmtr", timeout: 9),
+        Endpoint(index: 1, label: "备用接口", base: "https://api.nmtr.site/metro-trace/gzmtr", timeout: 6)
+    ]
+
+    private var preferredIndex = 0
+    private var cooldownUntil: [Int: Date] = [:]
+    private let primaryRetryInterval: TimeInterval = 45
+    private let backupRetryInterval: TimeInterval = 30
+    private let allDownCooldown: TimeInterval = 20
+    private var allDownUntil = Date.distantPast
+    private var lastNotifiedIndex: Int?
+    private var lastNotifiedAllDown = false
+
+    /// 返回本次请求按顺序尝试的接口下标；只有主接口不可用时才会把备用接口排进来。
+    func candidateOrder() -> [Int] {
+        let now = Date()
+        if now < allDownUntil { return [] }
+
+        let primaryCooling = now < (cooldownUntil[0] ?? .distantPast)
+        if !primaryCooling {
+            // 主接口已过冷却期：优先重试主接口，主接口失败后才继续尝试未冷却的备用接口
+            preferredIndex = 0
+            var order = [0]
+            for i in 1..<endpoints.count where now >= (cooldownUntil[i] ?? .distantPast) {
+                order.append(i)
+            }
+            return order
+        }
+
+        // 主接口冷却中：只在备用接口里选未冷却的
+        if preferredIndex == 0 || now < (cooldownUntil[preferredIndex] ?? .distantPast) {
+            guard let next = (1..<endpoints.count).first(where: { now >= (cooldownUntil[$0] ?? .distantPast) }) else {
+                return []
+            }
+            preferredIndex = next
+        }
+        var order = [preferredIndex]
+        for i in 1..<endpoints.count where i != preferredIndex && now >= (cooldownUntil[i] ?? .distantPast) {
+            order.append(i)
+        }
+        return order
+    }
+
+    func endpoint(at index: Int) -> Endpoint {
+        endpoints[index]
+    }
+
+    func currentSource() -> RealtimeSource {
+        endpoints[min(max(preferredIndex, 0), endpoints.count - 1)].source
+    }
+
+    func markSuccess(_ index: Int) async {
+        let source = endpoints[index].source
+        preferredIndex = index
+        // 有接口成功即清空旧冷却，避免主接口恢复后备用接口仍被旧失败记录拖累
+        cooldownUntil.removeAll()
+        allDownUntil = .distantPast
+
+        var noticeText: String?
+        if lastNotifiedAllDown {
+            noticeText = index == 0 ? "主接口已恢复，已切回主接口" : "已连接备用接口（主接口暂不可用）"
+        } else if lastNotifiedIndex != index {
+            if index == 0 {
+                if lastNotifiedIndex != nil { noticeText = "主接口已恢复，已切回主接口" }
+            } else {
+                noticeText = "主接口连接失败，已自动切换备用接口（api.nmtr.site）"
+            }
+        }
+        lastNotifiedIndex = index
+        lastNotifiedAllDown = false
+        let warning = source == .backup
+        await MainActor.run {
+            RealtimeEndpointStatus.shared.apply(source: source, allDown: false, noticeText: noticeText, isWarning: warning)
+        }
+    }
+
+    func markFailure(_ index: Int) async {
+        let now = Date()
+        if index == 0 {
+            cooldownUntil[0] = now.addingTimeInterval(primaryRetryInterval)
+            if let next = (1..<endpoints.count).first(where: { now >= (cooldownUntil[$0] ?? .distantPast) }) {
+                preferredIndex = next
+            } else {
+                preferredIndex = 0
+                allDownUntil = now.addingTimeInterval(allDownCooldown)
+                await notifyAllDown()
+            }
+            return
+        }
+
+        cooldownUntil[index] = now.addingTimeInterval(backupRetryInterval)
+        if let next = (1..<endpoints.count).first(where: { $0 != index && now >= (cooldownUntil[$0] ?? .distantPast) }) {
+            preferredIndex = next
+        } else if now >= (cooldownUntil[0] ?? .distantPast) {
+            preferredIndex = 0
+        } else {
+            preferredIndex = 0
+            allDownUntil = now.addingTimeInterval(allDownCooldown)
+            await notifyAllDown()
+        }
+    }
+
+    private func notifyAllDown() async {
+        guard !lastNotifiedAllDown else { return }
+        lastNotifiedAllDown = true
+        lastNotifiedIndex = nil
+        await MainActor.run {
+            RealtimeEndpointStatus.shared.apply(
+                source: .primary,
+                allDown: true,
+                noticeText: "主接口与备用接口均连接失败，已回退离线时刻表",
+                isWarning: true
+            )
+        }
+    }
+}
+
 enum MetroRealtimeService {
-    private static let base = "https://nmtr.site/api/metro-trace/gzmtr"
+    static let allDownMessage = "实时接口暂不可用（主接口、备用接口均连接失败）"
+    private static let endpointRouter = RealtimeEndpointRouter.shared
     private static let detailCache = TrainDetailCache()
     private static let stationRawCache = StationRawCache()
     private static let stationGate = FetchGate(limit: 12)
@@ -275,7 +471,7 @@ enum MetroRealtimeService {
         let fetchedAt: Date
     }
 
-    private static func post<T: Decodable>(_ path: String, query: [String: String], as type: T.Type, timeout: TimeInterval = 9) async throws -> T {
+    private static func postOnce<T: Decodable>(base: String, path: String, query: [String: String], as type: T.Type, timeout: TimeInterval) async throws -> T {
         var comp = URLComponents(string: base + path)
         comp?.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let url = comp?.url else { throw URLError(.badURL) }
@@ -290,6 +486,35 @@ enum MetroRealtimeService {
             throw URLError(.badServerResponse)
         }
         return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// 先请求主接口；只有主接口失败（超时 / 网络 / HTTP 非 2xx / 解析失败）才按顺序切换备用接口。
+    private static func post<T: Decodable>(_ path: String, query: [String: String], as type: T.Type, timeout: TimeInterval = 9) async throws -> T {
+        let order = await endpointRouter.candidateOrder()
+        if order.isEmpty { throw RealtimeEndpointError.coolingDown }
+        for index in order {
+            let ep = await endpointRouter.endpoint(at: index)
+            do {
+                let value: T = try await postOnce(
+                    base: ep.base,
+                    path: path,
+                    query: query,
+                    as: type,
+                    timeout: min(timeout, ep.timeout)
+                )
+                await endpointRouter.markSuccess(index)
+                return value
+            } catch {
+                if Task.isCancelled { throw error }
+                await endpointRouter.markFailure(index)
+            }
+        }
+        throw RealtimeEndpointError.allFailed
+    }
+
+    private static func failureText(_ error: Error) -> String {
+        if let e = error as? RealtimeEndpointError, let desc = e.errorDescription { return desc }
+        return "实时接口暂不可用（主备接口连接失败）"
     }
 
     private static func fetchStationRaw(lineId: String, stationNo: String) async throws -> [GZTrain] {
@@ -462,19 +687,19 @@ enum MetroRealtimeService {
     static func fetchStationLive(routeId: String, index: Int, dir: Int, now: Date = Date()) async -> StationLive {
         guard let route = TransitData.shared.routeById[routeId],
               index >= 0, index < route.stations.count else {
-            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: false, arrivals: [], trains: [], dwellUntil: nil, error: nil)
+            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: false, arrivals: [], trains: [], dwellUntil: nil, error: nil, source: .primary)
         }
         let row = TransitData.shared.routeRows(routeId)[index]
         let station = route.stations[index].name
         let lineIds = MetroRealtimeMap.lineIds(routeId: routeId, station: station, dir: dir)
         guard row.open, !lineIds.isEmpty, let stationNo = MetroRealtimeMap.stationNos[station] else {
-            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: false, arrivals: [], trains: [], dwellUntil: nil, error: nil)
+            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: false, arrivals: [], trains: [], dwellUntil: nil, error: nil, source: .primary)
         }
 
         await stationGate.acquire()
         if Task.isCancelled {
             await stationGate.release()
-            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], trains: [], dwellUntil: nil, error: "已取消")
+            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], trains: [], dwellUntil: nil, error: "已取消", source: .primary)
         }
         var raws: [GZTrain] = []
         var anyOK = false
@@ -486,17 +711,19 @@ enum MetroRealtimeService {
                 anyOK = true
                 break
             } catch {
-                lastErr = "网络连接失败"
+                lastErr = failureText(error)
+                if error is RealtimeEndpointError { break }
             }
         }
         await stationGate.release()
         if Task.isCancelled {
-            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], trains: [], dwellUntil: nil, error: "已取消")
+            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], trains: [], dwellUntil: nil, error: "已取消", source: .primary)
         }
         if !anyOK {
-            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], trains: [], dwellUntil: nil, error: lastErr ?? "网络连接失败")
+            return StationLive(routeId: routeId, index: index, dir: dir, fetchedAt: Date(), supported: true, arrivals: [], trains: [], dwellUntil: nil, error: lastErr ?? allDownMessage, source: .primary)
         }
         let parsed = arrivalsForStation(raws: raws, routeId: routeId, station: station, dir: dir, now: now)
+        let source = await endpointRouter.currentSource()
         return StationLive(
             routeId: routeId,
             index: index,
@@ -506,7 +733,8 @@ enum MetroRealtimeService {
             arrivals: parsed.dates,
             trains: parsed.trains,
             dwellUntil: parsed.dwellUntil,
-            error: nil
+            error: nil,
+            source: source
         )
     }
 
@@ -748,9 +976,9 @@ enum MetroRealtimeService {
         return det
     }
 
-    static func makeLineLive(snapshot: LineTrainSnapshot, details: [String: GZTrain], now: Date = Date(), errorOverride: String? = nil) -> LineLive {
+    static func makeLineLive(snapshot: LineTrainSnapshot, details: [String: GZTrain], now: Date = Date(), errorOverride: String? = nil, source: RealtimeSource = .primary) -> LineLive {
         guard snapshot.supported else {
-            return LineLive(routeId: snapshot.routeId, dir: snapshot.dir, fetchedAt: snapshot.fetchedAt, supported: false, arrivalsByStation: [:], trains: [], failedStations: snapshot.failedStations, totalStations: snapshot.openCount, error: nil)
+            return LineLive(routeId: snapshot.routeId, dir: snapshot.dir, fetchedAt: snapshot.fetchedAt, supported: false, arrivalsByStation: [:], trains: [], failedStations: snapshot.failedStations, totalStations: snapshot.openCount, error: nil, source: source)
         }
         var segments: [LiveTrainSegment] = []
         var seen: Set<String> = []
@@ -795,7 +1023,7 @@ enum MetroRealtimeService {
             if a == b { return lhs.trainNo < rhs.trainNo }
             return snapshot.dir == 0 ? a < b : a > b
         }
-        let err = errorOverride ?? (snapshot.allFailed ? "网络连接失败" : nil)
+        let err = errorOverride ?? (snapshot.allFailed ? allDownMessage : nil)
         return LineLive(
             routeId: snapshot.routeId,
             dir: snapshot.dir,
@@ -805,7 +1033,8 @@ enum MetroRealtimeService {
             trains: segments,
             failedStations: snapshot.failedStations,
             totalStations: snapshot.openCount,
-            error: err
+            error: err,
+            source: source
         )
     }
 }
@@ -873,7 +1102,7 @@ final class MetroRealtimeStore: ObservableObject {
             lineLives[key] = LineLive(
                 routeId: routeId, dir: dir, fetchedAt: Date(), supported: false,
                 arrivalsByStation: [:], trains: [], failedStations: 0,
-                totalStations: plan.openCount, error: nil
+                totalStations: plan.openCount, error: nil, source: .primary
             )
             return
         }
@@ -895,7 +1124,8 @@ final class MetroRealtimeStore: ObservableObject {
         }
         func publish(errorOverride: String? = nil) {
             lineLives[key] = MetroRealtimeService.makeLineLive(
-                snapshot: snapshot(), details: details, now: Date(), errorOverride: errorOverride
+                snapshot: snapshot(), details: details, now: Date(), errorOverride: errorOverride,
+                source: RealtimeEndpointStatus.shared.source
             )
         }
 
@@ -943,9 +1173,9 @@ final class MetroRealtimeStore: ObservableObject {
         if Task.isCancelled { return }
         if details.isEmpty {
             if totalSamples > 0 && failedSamples >= totalSamples {
-                publish(errorOverride: "网络连接失败")
+                publish(errorOverride: MetroRealtimeService.allDownMessage)
             } else if !raws.isEmpty {
-                publish(errorOverride: "实时列车连接失败")
+                publish(errorOverride: "实时列车连接失败（主备接口均不可用）")
             } else {
                 publish()
             }
@@ -982,8 +1212,8 @@ enum MetroRealtimeArr {
         if !live.supported {
             return timetableFallback(routeId: routeId, index: index, dir: dir, now: now, reason: "该线路暂未接入实时")
         }
-        if live.error != nil {
-            return timetableFallback(routeId: routeId, index: index, dir: dir, now: now, reason: "实时连接失败")
+        if let err = live.error {
+            return timetableFallback(routeId: routeId, index: index, dir: dir, now: now, reason: err)
         }
 
         var out = ArrInfo()
@@ -991,7 +1221,11 @@ enum MetroRealtimeArr {
         if dir >= 0 && dir < labels.count { out.label = labels[dir] }
         out.lastText = ""
         out.firstText = ""
-        let updated = "联网实时 · 更新 " + MetroTime.hms(live.fetchedAt)
+        let usingBackup = live.source == .backup
+        let updated = (usingBackup ? "联网实时（备用接口） · 更新 " : "联网实时 · 更新 ") + MetroTime.hms(live.fetchedAt)
+        let sourceNote = usingBackup
+            ? "主接口暂不可用，已自动切换备用接口 · 实际以站台显示屏为准"
+            : "联网实时数据 · 实际以站台显示屏为准"
 
         // 只保留还没开走（含正在停靠）的到站时刻
         let future = live.arrivals.filter { $0 >= now.addingTimeInterval(-25) }.sorted()
@@ -1012,7 +1246,7 @@ enum MetroRealtimeArr {
                 out.subText = "当前仅查询到这一班实时到站"
             }
             out.metaText = updated
-            out.lastInfo = "联网实时数据 · 实际以站台显示屏为准"
+            out.lastInfo = sourceNote
             out.trainLeft = Int(max(0, min(1, 1 - wait / 300)) * 328)
             out.clockText = out.clockTimes.isEmpty ? "" : "近三班 " + out.clockTimes.joined(separator: " / ")
             return out
@@ -1021,6 +1255,7 @@ enum MetroRealtimeArr {
         if isOutsideServiceHours(routeId: routeId, now: now) {
             out.ok = true
             out.metaText = updated
+            out.lastInfo = sourceNote
             out.status = "closed"
             out.waitLabel = "今日已收车"
             out.waitBig = "今日已收车"

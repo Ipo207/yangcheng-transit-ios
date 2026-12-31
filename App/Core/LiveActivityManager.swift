@@ -924,7 +924,7 @@ final class LiveActivityManager: ObservableObject {
         } else if a.status == "loading" {
             note = "联网获取中…"
         } else if a.status == "error" {
-            note = "实时连接失败"
+            note = "实时接口不可用"
         } else if a.status == "unavailable" {
             note = "暂无实时"
         } else if a.status == "empty" {
@@ -938,6 +938,8 @@ final class LiveActivityManager: ObservableObject {
         }
         if a.isTimetable && !note.isEmpty && !note.hasPrefix("时刻表") {
             note = "时刻表 · " + note
+        } else if a.metaText.contains("（备用接口）") {
+            note = "备用接口 · " + (note.isEmpty ? "实时" : note)
         }
         return DualDirState(
             label: a.label,
