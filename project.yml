@@ -28,8 +28,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ipo207.yangchengtransit
         PRODUCT_NAME: YangchengTransit
-        MARKETING_VERSION: "1.20.0"
-        CURRENT_PROJECT_VERSION: "30"
+        MARKETING_VERSION: "1.20.1"
+        CURRENT_PROJECT_VERSION: "31"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         TARGETED_DEVICE_FAMILY: "1"
@@ -41,8 +41,8 @@ targets:
       properties:
         CFBundleDisplayName: 羊城出行
         CFBundlePackageType: APPL
-        CFBundleShortVersionString: "1.20.0"
-        CFBundleVersion: "30"
+        CFBundleShortVersionString: "1.20.1"
+        CFBundleVersion: "31"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -80,8 +80,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ipo207.yangchengtransit.widgets
         PRODUCT_NAME: ArrivalWidgets
-        MARKETING_VERSION: "1.20.0"
-        CURRENT_PROJECT_VERSION: "30"
+        MARKETING_VERSION: "1.20.1"
+        CURRENT_PROJECT_VERSION: "31"
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
