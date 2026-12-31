@@ -313,6 +313,22 @@ enum MetroRealtimeMap {
         "世纪莲": "232",
         "东平": "233",
         "新城东": "234",
+        "景泰": "427",
+        "柯子岭": "428",
+        "麓湖": "429",
+        "鸦岗": "430",
+        "庆丰": "431",
+        "凰岗": "432",
+        "槎龙": "433",
+        "松洲": "434",
+        "罗冲围": "435",
+        "仓边路": "436",
+        "执信": "437",
+        "梅东路": "438",
+        "花城广场北": "439",
+        "石牌南": "440",
+        "暨大": "441",
+        "员村山顶": "442",
     ]
 
     /// 线路页面 ID → 广州地铁线路编号（3 号线主线 / 机场线单独处理）
@@ -356,18 +372,6 @@ enum MetroRealtimeMap {
         "机场北"
     ]
 
-    /// 12 号线 2026-12-27 尚分段运营（中段 12 月 30 日开通）：
-    /// 北段 浔峰岗—广州体育馆 在 metro-trace 的线路号是 99；东段 二沙岛—大学城南 的线路号是 12。
-    static let line12NorthStations: Set<String> = [
-        "浔峰岗", "浔峰岗北", "西洲", "聚龙", "广州白云站",
-        "棠涌", "新市墟", "白云文化广场", "广州体育馆"
-    ]
-
-    static let line12EastStations: Set<String> = [
-        "二沙岛", "赤岗塔", "赤岗", "赤沙北", "赤沙",
-        "北山", "官洲", "大学城北", "大学城南"
-    ]
-
     /// 某站某方向查询哪个广州地铁线路号；无映射返回空（该站/线路暂未接入实时数据）
     static func lineIds(routeId: String, station: String, dir: Int) -> [String] {
         guard stationNos[station] != nil else { return [] }
@@ -376,11 +380,6 @@ enum MetroRealtimeMap {
             return line3AirportStations.contains(station) ? ["30"] : ["03"]
         }
         if routeId == "3z" { return ["03"] }
-        if routeId == "12" {
-            if line12NorthStations.contains(station) { return ["99", "12"] }
-            // 中段开通后接口可能把线路号合并为 12，东段/中段优先 12，失败再兜底 99
-            return ["12", "99"]
-        }
         if let lid = routeLineIds[routeId] { return [lid] }
         return []
     }
@@ -393,10 +392,6 @@ enum MetroRealtimeMap {
             return line3AirportStations.contains(station) ? ["30"] : ["03"]
         }
         if routeId == "3z" { return ["03"] }
-        if routeId == "12" {
-            if line12NorthStations.contains(station) { return ["99", "12"] }
-            return ["12", "99"]
-        }
         if let lid = routeLineIds[routeId] { return [lid] }
         return []
     }

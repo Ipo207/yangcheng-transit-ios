@@ -35,13 +35,13 @@ jobs:
         run: |
           set -e
           IPA=$(ls dist/*.ipa | head -n 1)
-          NOTES="羊城出行 v1.19.0 · iOS 原生版（未签名 IPA）。本版更新：① 修复列车追踪到站后停在 0:00 不动：追踪刷新会精确卡在到站 / 发车边界后自动切换，到站先显示停靠站并倒计时到发车，再续跟下一站；② 追踪改用列车完整时刻表按当前时刻计算所在区间，不再因离开线路采样站而显示「已结束」；③ 从站点「近五班列车」开启的到站追踪，到站后自动切换为线路追踪，继续显示下一站药丸编号和倒计时，直到终点站才结束；④ 修复小组件库预览一直显示骨架占位：预览改用本地时刻表即时渲染，不再等待联网。注：App 被系统挂起后仍受 iOS 后台限制，回到 App 会自动继续刷新。安装：Sideloadly / AltStore / 爱思助手等自签，或 TrollStore。"
-          if gh release view v1.19.0 >/dev/null 2>&1; then
-            gh release edit v1.19.0 --title "羊城出行 v1.19.0（iOS 原生 · 列车追踪跨站续跟修复 + 小组件预览修复 · 未签名 IPA）" --notes "$NOTES"
+          NOTES="羊城出行 v1.20.0 · iOS 原生版（未签名 IPA）。本版更新：① 12 号线中段、13 号线二期西段已于 12 月 30 日开通：12 号线更新为浔峰岗 ⇄ 大学城南全线（25 站，单一交路，全程约 63 分钟），13 号线更新为鸦岗 ⇄ 新沙全线（34 站，大交路约 87 分钟 / 小交路 松洲 ⇄ 新沙约 73 分钟），4 号线官桥站同步开通；② 实时线路映射：12 号线统一使用线路号 12（原北段 99 停用），新增 12 号线景泰 / 柯子岭 / 麓湖与 13 号线鸦岗—员村山顶 13 站的站号；③ 首页移除新线开通倒计时，首末班、线路说明与地图坐标说明更新为全线贯通状态；④ 新增检查更新：打开 App 自动检查 GitHub 最新 Release，有新版时先弹窗询问「是否更新」，点「立即更新」自动下载新 IPA 到「文件」App > 羊城出行 > Updates（iOS 限制 App 不能自行安装 IPA，下载后需用 AltStore / Sideloadly 等安装）；「数据说明」里可手动检查更新、查看下载进度和分享已下载文件。"
+          if gh release view v1.20.0 >/dev/null 2>&1; then
+            gh release edit v1.20.0 --title "羊城出行 v1.20.0（iOS 原生 · 12/13 号线全线开通信息更新 + 启动自动检查更新下载 IPA · 未签名 IPA）" --notes "$NOTES"
           else
-            gh release create v1.19.0 --title "羊城出行 v1.19.0（iOS 原生 · 列车追踪跨站续跟修复 + 小组件预览修复 · 未签名 IPA）" --notes "$NOTES"
+            gh release create v1.20.0 --title "羊城出行 v1.20.0（iOS 原生 · 12/13 号线全线开通信息更新 + 启动自动检查更新下载 IPA · 未签名 IPA）" --notes "$NOTES"
           fi
-          gh release upload v1.19.0 "$IPA" --clobber
+          gh release upload v1.20.0 "$IPA" --clobber
 
   screenshots:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[shots]')

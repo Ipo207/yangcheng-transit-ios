@@ -12,6 +12,7 @@ struct YangchengTransitApp: App {
 struct RootView: View {
     @StateObject private var app = AppState()
     @StateObject private var favs = FavoritesStore.shared
+    @StateObject private var updater = UpdateManager.shared
     @Environment(\.scenePhase) private var scenePhase
 
     private var skipLaunchLocation: Bool {
@@ -46,9 +47,9 @@ struct RootView: View {
             applyLaunchArguments()
             Task { @MainActor in ArrivalChime.shared.start() }
             LiveActivityManager.shared.appBecameActive()
-            if !skipLaunchLocation {
-                // 打开应用先申请定位 → 最近地铁站上灵动岛（双方向到达剩余时间）
-                LaunchStationCoordinator.shared.bootstrap()
+            // 打开应用先检查 GitHub 是否有新版：有则先弹窗询问更新，关闭 / 开始下载后再申请定位
+            UpdateManager.shared.checkOnLaunch {
+                startLaunchLocation()
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -59,6 +60,22 @@ struct RootView: View {
                 }
             }
         }
+        .alert("发现新版本", isPresented: $updater.showPrompt, presenting: updater.latest) { rel in
+            Button("暂不更新", role: .cancel) {
+                updater.postponeFromPrompt()
+            }
+            Button("立即更新") {
+                updater.updateFromPrompt()
+            }
+        } message: { rel in
+            Text("当前版本 v\(updater.currentVersion)，最新版本 v\(rel.version)。\n点击「立即更新」会自动下载新版 IPA 到「文件」App 的 羊城出行/Updates 文件夹（iOS 不允许 App 自行安装，下载后需用 AltStore / Sideloadly 等侧载安装）。")
+        }
+    }
+
+    private func startLaunchLocation() {
+        guard !skipLaunchLocation else { return }
+        // 打开应用先申请定位 → 最近地铁站上灵动岛（双方向到达剩余时间）
+        LaunchStationCoordinator.shared.bootstrap()
     }
 
     /// 仅 Debug 构建生效：供 CI 模拟器截图时通过启动参数直达指定页面

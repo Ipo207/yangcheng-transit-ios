@@ -35,7 +35,7 @@ struct TrainDirStatus: Identifiable {
 /// 列车运行状态推算（不是实时列车位置，而是按首末班 / 行车间隔 / 站间时长推算的实时运行区间，
 /// 用于在地图上展示列车当前大致位置与各方向在线列车数）
 enum TrainSimulator {
-    /// 当前运营的连续区段（12 号线中段未开通时拆成东西两段）
+    /// 当前运营的连续区段
     static func openSegments(_ r: MetroRoute, now: Date) -> [(s: Int, e: Int)] {
         let d = TransitData.shared
         if r.ring == true { return [(0, r.stations.count - 1)] }

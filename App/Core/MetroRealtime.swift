@@ -537,11 +537,10 @@ enum MetroRealtimeService {
     }
 
     /// 判断是否为小交路（区间短线车）：终到站是本线站点、但不是本线端点。
-    /// 12 号线目前分北段（99）/东段（12）运营，北段终到广州体育馆、东段终到二沙岛属于分段正常交路，不算小交路。
+    /// 13 号线全线为大小交路运行（大交路 鸦岗—新沙，小交路 松洲—新沙），终到松洲等中间站即小交路。
     private static func isShortTurn(routeId: String, terminal: String, route: MetroRoute) -> Bool {
         guard route.ring != true, !terminal.isEmpty else { return false }
         if terminal == route.from || terminal == route.to { return false }
-        if routeId == "12" && (terminal == "广州体育馆" || terminal == "二沙岛") { return false }
         return route.stations.contains { $0.name == terminal }
     }
 
@@ -668,7 +667,7 @@ enum MetroRealtimeService {
                 anyOK = true
                 break
             } catch {
-                // 单条线路编号失败时尝试备用线路号（如 12 号线北段 99 / 东段 12）
+                // 单条线路编号失败时尝试备用线路号
             }
         }
         return anyOK ? out : nil
@@ -764,7 +763,7 @@ enum MetroRealtimeService {
         }
 
         // 用已获取的列车完整时刻表，汇总本方向各站的实时到站时刻。
-        // 这样即使个别车站（如 12 号线西洲、新市墟）缺少单站编号，也能显示联网等待时间；中段开通后新站同样兜底。
+        // 这样即使个别车站缺少单站编号，也能显示联网等待时间；新站同样兜底。
         var order: [String: Int] = [:]
         var arrivalsByStation: [Int: [Date]] = [:]
         if let route = TransitData.shared.routeById[snapshot.routeId] {

@@ -560,7 +560,7 @@ struct MapExplorerView: View {
             }
             .buttonStyle(PressableStyle())
 
-            Text("站点坐标为高德地图公开地铁数据（GCJ-02，与 Apple 地图底图同源，已修正此前 OSM 站点 100–200 米的偏差；预留新线站点用 OSM 纠偏），线路折线按站点顺序连接；出口为 OSM 坐标已做 WGS-84 → GCJ-02 纠偏；换乘站为白点，金色「快」为快车停靠站；彩色列车图标为按时刻表推算的当前运行位置（不是实时列车定位）；点按站点可看站名与站点详情。")
+            Text("站点坐标为高德地图公开地铁数据（GCJ-02，与 Apple 地图底图同源，已修正此前 OSM 站点 100–200 米的偏差；新开通站点用 OSM / 公开资料纠偏），线路折线按站点顺序连接；出口为 OSM 坐标已做 WGS-84 → GCJ-02 纠偏；换乘站为白点，金色「快」为快车停靠站；彩色列车图标为按时刻表推算的当前运行位置（不是实时列车定位）；点按站点可看站名与站点详情。")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -11,16 +11,10 @@ struct HoursItem: Identifiable {
     var note: String {
         let rid = route.id
         if rid == "13" {
-            if reserved > 0 {
-                return "二期西段（鸦岗—天河公园）12 月 30 日开通前，仅 \(from)—\(to) 运营"
-            }
-            return "二期西段已开通，全线 鸦岗 ⇄ 新沙 贯通运营"
+            return "全线贯通运营 · 大交路 鸦岗 ⇄ 新沙 / 小交路 松洲 ⇄ 新沙（小交路末班服务更晚）"
         }
         if rid == "12" {
-            if reserved > 0 {
-                return "中段 12 月 30 日开通前，西段（\(from)—白云文化广场）与东段（二沙岛—\(to)）独立运营"
-            }
-            return "中段已开通，全线 \(from) ⇄ \(to) 贯通运营"
+            return "全线贯通运营 · 单一交路 \(from) ⇄ \(to)，全程约 63 分钟"
         }
         if route.ring == true {
             return "环线运行，外环 / 内环首末班见上表"

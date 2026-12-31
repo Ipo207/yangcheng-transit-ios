@@ -241,7 +241,7 @@ final class TransitData {
                     if first == nil { first = st.name }
                     last = st.name
                 } else if r.breakFlag == true {
-                    // 12 号线中段开通前，东西段不连通
+                    // 线路中间存在未开通站时，按连续运营区段分别处理
                     prev = nil
                 }
             }
@@ -501,7 +501,7 @@ final class TransitData {
             return TripPlan(ok: false, msg: "所选站点暂未开通，无法规划", from: fromName, to: toName)
         }
         guard var main = solvePlan(from: fromName, to: toName, stopsFirst: false) else {
-            return TripPlan(ok: false, msg: "两条线路暂不连通（未开通的预留段启用后可达）", from: fromName, to: toName)
+            return TripPlan(ok: false, msg: "两条线路暂不连通（可尝试换乘其他线路）", from: fromName, to: toName)
         }
         if let alt = solvePlan(from: fromName, to: toName, stopsFirst: true), planSig(alt) != planSig(main) {
             main.alt = AltPlan(legs: alt.legs, totalStops: alt.totalStops, transfers: alt.transfers, from: alt.from, to: alt.to)

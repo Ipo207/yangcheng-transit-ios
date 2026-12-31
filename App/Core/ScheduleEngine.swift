@@ -171,7 +171,7 @@ enum ScheduleEngine {
         return hw.last?[2] ?? 5
     }
 
-    /// 站点所在连续运营区段（12 号线中段未开通时东西段独立运营）
+    /// 站点所在连续运营区段（线路中间有未开通站时按连续区段独立运营）
     static func segmentOf(_ route: MetroRoute, _ idx: Int, now: Date) -> (s: Int, e: Int)? {
         let n = route.stations.count
         var s = idx
