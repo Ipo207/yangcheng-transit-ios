@@ -96,11 +96,8 @@ final class UpdateManager: NSObject, ObservableObject, URLSessionDownloadDelegat
         guard !isChecking, !isDownloading else { return }
         errorText = nil
         updateAvailable = false
-        fetchedError = nil
         fetchLatest(promptIfNewer: false)
     }
-
-    private var fetchedError: String?
 
     private func fetchLatest(promptIfNewer: Bool) {
         guard !isChecking else {
@@ -125,14 +122,13 @@ final class UpdateManager: NSObject, ObservableObject, URLSessionDownloadDelegat
         URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                self.isChecking = false
-                if let err = err {
-                    self.finishCheckFailure("检查更新失败：\(err.localizedDescription)", promptIfNewer: promptIfNewer)
+                if err != nil {
+                    self.fetchLatestViaReleasePage(promptIfNewer: promptIfNewer)
                     return
                 }
                 guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode), let data = data else {
-                    let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                    self.finishCheckFailure("检查更新失败（HTTP \(code)）", promptIfNewer: promptIfNewer)
+                    // GitHub API 公共 IP 容易触发 60 次/小时限流（403），自动改用 Release 页面跳转检测
+                    self.fetchLatestViaReleasePage(promptIfNewer: promptIfNewer)
                     return
                 }
                 do {
@@ -144,7 +140,7 @@ final class UpdateManager: NSObject, ObservableObject, URLSessionDownloadDelegat
                     guard let ipa = ipa,
                           let assetURL = URL(string: ipa.browser_download_url),
                           let pageURL = URL(string: gh.html_url) else {
-                        self.finishCheckFailure("最新 Release 里没有找到 IPA 文件", promptIfNewer: promptIfNewer)
+                        self.fetchLatestViaReleasePage(promptIfNewer: promptIfNewer)
                         return
                     }
                     let release = AppRelease(
@@ -157,28 +153,83 @@ final class UpdateManager: NSObject, ObservableObject, URLSessionDownloadDelegat
                         assetURL: assetURL,
                         assetSize: ipa.size ?? 0
                     )
-                    self.latest = release
-                    let newer = Self.isNewer(ver, than: self.currentVersion)
-                    self.updateAvailable = newer
-                    self.errorText = nil
-                    if newer {
-                        self.statusText = "发现新版本 v\(ver)（当前 v\(self.currentVersion)）"
-                        if promptIfNewer { self.showPrompt = true }
-                    } else {
-                        self.statusText = "已是最新版本（v\(self.currentVersion)）"
-                        if promptIfNewer { self.finishPromptAndContinue() }
-                    }
+                    self.applyRelease(release, promptIfNewer: promptIfNewer)
                 } catch {
-                    self.finishCheckFailure("解析更新信息失败", promptIfNewer: promptIfNewer)
+                    self.fetchLatestViaReleasePage(promptIfNewer: promptIfNewer)
                 }
             }
         }.resume()
     }
 
+    /// 备用检测：不经过 GitHub API（避免匿名 API 每小时 60 次限流），
+    /// 直接访问 releases/latest 看跳转到的 tag，并按仓库固定的产物命名拼出 IPA 下载地址。
+    private func fetchLatestViaReleasePage(promptIfNewer: Bool) {
+        guard let url = URL(string: "https://github.com/Ipo207/yangcheng-transit-ios/releases/latest") else {
+            finishCheckFailure("检查更新失败", promptIfNewer: promptIfNewer)
+            return
+        }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 10
+        req.setValue("YangchengTransit/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        URLSession.shared.dataTask(with: req) { [weak self] _, resp, err in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if let err = err {
+                    self.finishCheckFailure("检查更新失败：\(err.localizedDescription)", promptIfNewer: promptIfNewer)
+                    return
+                }
+                guard let finalURL = resp?.url,
+                      let range = finalURL.absoluteString.range(of: "/releases/tag/") else {
+                    self.finishCheckFailure("检查更新失败（无法读取最新版本）", promptIfNewer: promptIfNewer)
+                    return
+                }
+                let rawTag = String(finalURL.absoluteString[range.upperBound...])
+                let tag = rawTag.components(separatedBy: CharacterSet(charactersIn: "?#")).first ?? rawTag
+                guard !tag.isEmpty, tag != "latest" else {
+                    self.finishCheckFailure("检查更新失败（尚未发布版本）", promptIfNewer: promptIfNewer)
+                    return
+                }
+                let ver = Self.normalizeVersion(tag)
+                let assetName = "YangchengTransit-\(ver)-unsigned.ipa"
+                guard let assetURL = URL(string: "https://github.com/Ipo207/yangcheng-transit-ios/releases/download/\(tag)/\(assetName)") else {
+                    self.finishCheckFailure("检查更新失败（下载地址无效）", promptIfNewer: promptIfNewer)
+                    return
+                }
+                let release = AppRelease(
+                    version: ver,
+                    tag: tag,
+                    title: "羊城出行 v\(ver)",
+                    notes: "",
+                    pageURL: finalURL,
+                    assetName: assetName,
+                    assetURL: assetURL,
+                    assetSize: 0
+                )
+                self.applyRelease(release, promptIfNewer: promptIfNewer)
+            }
+        }.resume()
+    }
+
+    private func applyRelease(_ release: AppRelease, promptIfNewer: Bool) {
+        isChecking = false
+        latest = release
+        let newer = Self.isNewer(release.version, than: currentVersion)
+        updateAvailable = newer
+        errorText = nil
+        if newer {
+            statusText = "发现新版本 v\(release.version)（当前 v\(currentVersion)）"
+            if promptIfNewer { showPrompt = true }
+        } else {
+            statusText = "已是最新版本（v\(currentVersion)）"
+            if promptIfNewer { finishPromptAndContinue() }
+        }
+    }
+
     private func finishCheckFailure(_ message: String, promptIfNewer: Bool) {
+        isChecking = false
         errorText = message
         statusText = ""
-        fetchedError = message
         if promptIfNewer { finishPromptAndContinue() }
     }
 
